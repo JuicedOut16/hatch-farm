@@ -7,7 +7,7 @@ const cache={},geomOf=(k,f)=>cache[k]??=HF.geom(f());
 const mesh=(g,m=mat,sh=true)=>{const o=new T.Mesh(g,m);o.castShadow=sh;o.receiveShadow=sh;return o};
 const petMesh=id=>mesh(geomOf('a-'+id,SP[id].p));
 let R,scene,cam,out,room,sun,hemi,sky,you,legs,arms,eggG,sparks,lampL,roomKey='',fallP,fallK='';
-const P={x:0,z:-14,a:0,v:0,t:0},view={yaw:0,pitch:.42,look:V(0,1,0),pos:V(0,5,6)},keys={},pets=new Map,items=new Map,roomPets=[];
+const P={x:0,z:-14,a:0,v:0,t:0},view={yaw:0,pitch:.42,look:V(0,1,0),pos:V(0,5,6)},keys={},pets=new Map,items=new Map,inside=new Map;
 let state={pets:[],items:[],room:'cabin',furn:[]},hatching=null,eggState={k:0,on:true,warm:false,ready:false};
 const RAD=25;
 
@@ -47,7 +47,7 @@ W.hatchEnd=()=>{if(!hatching)return;if(hatching.pet)eggG.remove(hatching.pet);co
 const bits=[];
 function spark(c,x,y,z,v,g=5,s=.05,life=1.3){if(bits.length>140)return;const m=new T.Mesh(cache.bit??=new T.SphereGeometry(1,7,5),cache['m'+c]??=new T.MeshBasicMaterial({color:c}));m.position.set(x,y,z);m.scale.setScalar(s);scene.add(m);bits.push({m,v,g,life,s})}
 function burst(r){const p=eggG.getWorldPosition(V());for(let i=0;i<30+r*16;i++){const a=i*2.4,u=.8+i%5*.35;spark(i%3?GLOW[r]:'#fff',p.x,p.y+.4,p.z,V(Math.cos(a)*u,1.6+i%4*.5,Math.sin(a)*u),4,.03+i%3*.012,1.6)}}
-W.hearts=id=>{const o=pets.get(id);if(!o)return;o.happy=2;o.wait=2.5;for(let i=0;i<7;i++)spark(i%2?'#ff5f86':'#ffb0c4',o.m.position.x+(Math.random()-.5)*.7,1.1+Math.random()*.4,o.m.position.z+(Math.random()-.5)*.7,V((Math.random()-.5)*.5,1.1,(Math.random()-.5)*.5),0,.07,1.3)};
+W.hearts=id=>{const o=(W.mode=='farm'?pets:inside).get(id);if(!o)return;o.happy=2;o.wait=2.5;for(let i=0;i<7;i++)spark(i%2?'#ff5f86':'#ffb0c4',o.m.position.x+(Math.random()-.5)*.7,1.1+Math.random()*.4,o.m.position.z+(Math.random()-.5)*.7,V((Math.random()-.5)*.5,1.1,(Math.random()-.5)*.5),0,.07,1.3)};
 
 /* ---------- farm ---------- */
 function skyDome(a,b){const g=new T.SphereGeometry(90,20,12),p=g.attributes.position,c=[],A=new T.Color(a),B=new T.Color(b),q=new T.Color;for(let i=0;i<p.count;i++){q.copy(B).lerp(A,Math.min(1,Math.max(0,p.getY(i)/50)));c.push(q.r,q.g,q.b)}g.setAttribute('color',new T.Float32BufferAttribute(c,3));return g}
@@ -84,7 +84,7 @@ function syncOut(){
 /* ---------- study room ---------- */
 const BLOCK={shelf:[-4.2,-4.2,1.1],fire:[-5.7,-.6,1.1],fish:[-5.4,-2.9,.95],music:[5.3,-1.6,.75],sofa:[5.1,3.3,1.3],bean:[3.7,1.2,.85],plant:[-2.3,-3.9,.5],lamp:[2.35,-3.9,.35]};
 function syncRoom(){
- const key=state.room+state.furn.join()+(state.furn.includes('bed')?state.pets.slice(-3).map(p=>p.id):'');if(key==roomKey)return;roomKey=key;
+ const key=state.room+state.furn.join();if(key==roomKey)return;roomKey=key;
  if(room.set){room.remove(room.set);room.set.traverse(o=>o.own&&o.geometry.dispose())}
  const g=room.set=new T.Group,r=HF.ROOMS.find(x=>x.id==state.room)||HF.ROOMS[0],{B,H,S,Y,M}=HF;room.add(g);room.r=r;
  const wall=(w,x,z,ry)=>{const m=mesh(new T.PlaneGeometry(w,4.6),new T.MeshLambertMaterial({color:r.wall}));m.castShadow=false;m.position.set(x,2.3,z);m.rotation.y=ry;m.own=1;g.add(m)};
@@ -98,10 +98,30 @@ function syncRoom(){
  const glow=[S(r.lamp,1.3,1.45,-1.65,.17,.15,.17)];parts.push(Y('#6d4425',1.3,1.15,-1.65,.03,.2,.03),Y('#6d4425',1.3,.99,-1.65,.13,.02,.13));
  for(const f of HF.F)if(own.has(f.id)){parts.push(...f.s());if(f.glow)glow.push(...f.glow())}
  const a=mesh(HF.geom(parts));a.own=1;g.add(a);const b=mesh(HF.geom(glow),glowM,false);b.own=1;g.add(b);room.glow=b;
- roomPets.length=0;if(own.has('bed'))state.pets.slice(-3).forEach((p,k)=>{const m=petMesh(p.sp),q=[[-3.6,1.6,.9],[-2.5,3,.6],[3,3.2,-.6]][k];m.scale.setScalar(.8);m.position.set(q[0],.14,q[1]);m.rotation.y=q[2];g.add(m);roomPets.push(m)});
  room.blocks=[[0,-1.4,1.45],[0,-2.7,.6],...Object.keys(BLOCK).filter(k=>own.has(k)).map(k=>BLOCK[k])];
  if(fallK!=r.fall){fallK=r.fall;if(fallP)room.remove(fallP);fallP=null;if(r.fall){const n=r.fall=='rain'?130:90,p=[];for(let i=0;i<n;i++)p.push(Math.random()*4.2-2.1,1.4+Math.random()*2.3,-4.88);const q=new T.BufferGeometry;q.setAttribute('position',new T.Float32BufferAttribute(p,3));fallP=new T.Points(q,new T.PointsMaterial({color:r.fall=='rain'?'#dcecf7':r.fall=='stars'?'#fff3c4':'#fff',size:r.fall=='rain'?.045:.06}));room.add(fallP)}}}
-W.sync=s=>{state=s;if(!W.ok)return;syncOut();syncRoom()};
+/* animals that live in the house wander the study room and nap on the pet beds */
+const NAPS=[[-3.6,1.6],[-2.5,3],[3,3.2]],HS=.75;
+const clear=(x,z)=>Math.abs(x)<5&&z>-3.9&&z<4&&room.blocks.every(b=>Math.hypot(x-b[0],z-b[1])>b[2]+.45);
+const spot=()=>{for(let i=0;i<30;i++){const x=Math.random()*9.6-4.8,z=Math.random()*7.6-3.7;if(clear(x,z))return[x,z]}return[2.5,2.5]};
+function syncInside(){
+ const l=state.house||[],want=new Set(l.map(p=>p.id));
+ for(const[k,o]of inside)if(!want.has(k)){room.remove(o.m);inside.delete(k)}
+ for(const p of l){if(inside.has(p.id))continue;const[x,z]=spot(),o={id:p.id,m:petMesh(p.sp),wait:Math.random()*4,tx:x,tz:z,t:Math.random()*9};o.m.position.set(x,0,z);o.m.rotation.y=Math.random()*6.3;o.m.scale.setScalar(HS);inside.set(p.id,o);room.add(o.m)}}
+function stepInside(dt){
+ const seat=W.mode!='room';
+ for(const[,o]of inside){const m=o.m;o.t+=dt;
+  if(o.happy>0){o.happy-=dt;m.rotation.y=turn(m.rotation.y,Math.atan2(P.x-m.position.x,P.z-m.position.z),dt*8);m.position.y=calm?0:Math.abs(Math.sin(o.t*9))*.2;continue}
+  const dx=o.tx-m.position.x,dz=o.tz-m.position.z,d=Math.hypot(dx,dz);
+  if(o.wait>0||d<.15){
+   if(d<.15&&o.wait<=0&&o.nap&&!o.rest){o.rest=1;o.wait=14}
+   else if(d<.15&&o.wait<=0){const nap=state.furn.includes('bed')&&Math.random()<.35?NAPS.find(n=>![...inside.values()].some(q=>q!=o&&Math.hypot(q.tx-n[0],q.tz-n[1])<.6)):null;[o.tx,o.tz]=nap||spot();o.wait=nap?.01:1+Math.random()*6;o.nap=!!nap}
+   o.wait-=dt;const bed=o.rest&&d<.15?.14:0;m.position.y+=(bed-m.position.y)*Math.min(1,dt*8);m.rotation.z*=.8;m.scale.y=HS*(calm?1:1+Math.sin(o.t*(bed?1.5:2.6))*.018);
+   if(!seat&&!bed&&Math.hypot(P.x-m.position.x,P.z-m.position.z)<2)m.rotation.y=turn(m.rotation.y,Math.atan2(P.x-m.position.x,P.z-m.position.z),dt*3)}
+  else{o.rest=0;const v=.8*dt;m.position.x+=dx/d*v;m.position.z+=dz/d*v;m.rotation.y=turn(m.rotation.y,Math.atan2(dx,dz),dt*5);if(!calm){m.position.y=Math.abs(Math.sin(o.t*7))*.07;m.rotation.z=Math.sin(o.t*7)*.04}
+   for(const b of room.blocks){const ex=m.position.x-b[0],ez=m.position.z-b[1],e=Math.hypot(ex,ez)||.01,r=b[2]+.35;if(e<r&&!NAPS.some(n=>n[0]==o.tx&&n[1]==o.tz&&Math.hypot(n[0]-b[0],n[1]-b[1])<r)){/* slide round the furniture */const s=ex*dz-ez*dx>0?1:-1;m.position.x=b[0]+ex/e*r+ez/e*v*s;m.position.z=b[1]+ez/e*r-ex/e*v*s;o.stuck=(o.stuck||0)+dt;if(o.stuck>3){o.stuck=0;[o.tx,o.tz]=spot()}}}}
+  m.position.x=Math.max(-5.2,Math.min(5.2,m.position.x));m.position.z=Math.max(-4.1,Math.min(4.2,m.position.z))}}
+W.sync=s=>{state=s;if(!W.ok)return;syncOut();syncRoom();syncInside()};
 
 /* ---------- moving about ---------- */
 const place=(x,z,a)=>{P.x=x;P.z=z;P.a=a;view.snap=true};
@@ -116,7 +136,7 @@ function blockPlayer(){
 function findNear(){
  let b=null,bd=9;const t=(x,z,r,o)=>{const d=Math.hypot(P.x-x,P.z-z);if(d<r&&d<bd){bd=d;b=o}};
  if(W.mode=='farm'){if(W.carry)b={k:'drop'};else{t(0,-16.6,1.5,{k:'in'});for(const[id,o]of pets)t(o.m.position.x,o.m.position.z,1.7,{k:'pet',id});if(!b)for(const[id,o]of items)t(o.g.position.x,o.g.position.z,(o.d.rad||.3)+1.1,{k:'item',id})}}
- else if(W.mode=='room'){t(0,-1.4,2.3,{k:'desk'});t(0,4.5,1.1,{k:'out'})}
+ else if(W.mode=='room'){t(0,-1.4,2.3,{k:'desk'});t(0,4.5,1.1,{k:'out'});if(!b||b.k=='desk'){const w=b;b=null;bd=9;for(const[id,o]of inside)t(o.m.position.x,o.m.position.z,1.1,{k:'pet',id});b=b||w}}
  const s=b&&b.k+b.id;if(s!=(W.near&&W.near.k+W.near.id)){W.near=b;W.onNear(b)}}
 const turn=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f;
 function step(dt,t){
@@ -145,7 +165,7 @@ function step(dt,t){
   lampL.intensity=lampL.base*(state.furn.includes('fire')&&!calm?1+Math.sin(t*9)*.05+Math.sin(t*23)*.03:1);
   if(fallP&&!calm&&fallK!='stars'){const p=fallP.geometry.attributes.position,v=(fallK=='rain'?3.6:.45)*dt;for(let i=0;i<p.count;i++){let y=p.getY(i)-v;if(y<1.42)y+=2.28;p.setY(i,y);if(fallK=='snow')p.setX(i,p.getX(i)+Math.sin(t+i)*dt*.08)}p.needsUpdate=true}
   if(fallP&&fallK=='stars')fallP.material.size=.05+Math.sin(t*1.5)*.012;
-  roomPets.forEach((m,k)=>m.scale.y=.8*(calm?1:1+Math.sin(t*2+k)*.02));
+  stepInside(dt);
   const e=eggG.e;
   if(hatching){hatching.t+=dt;const h=hatching,s=h.s;if(s<4)e.rotation.z=Math.sin(h.t*[5,16,22,42][s])*[.02,.1,.14,.09][s];
    else{const k=Math.min(1,h.t/1.1);e.rotation.z=0;eggG.a.position.set(k*1.6,k*3.2-k*k*3.4,-k);eggG.a.rotation.z=-k*2.4;eggG.b.position.y=-k*1.4;eggG.a.visible=k<1;eggG.b.visible=k<1;const q=Math.min(1,h.t/.7),sp=q<1?1-Math.pow(1-q,3)+Math.sin(q*Math.PI)*.22:1;h.pet.scale.setScalar(Math.max(.01,h.size*sp));h.pet.position.y=.14+(calm?0:Math.abs(Math.sin(h.t*4.5))*.12*Math.max(0,1-h.t/4));h.pet.rotation.y=calm?.2:Math.sin(h.t*.8)*.5}}
@@ -186,11 +206,11 @@ W.init=c=>{
  scene=new T.Scene;cam=new T.PerspectiveCamera(44,1,.1,200);hemi=new T.HemisphereLight;sun=new T.DirectionalLight;sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:50});sun.shadow.bias=-.0006;sun.shadow.normalBias=.03;lampL=new T.PointLight('#ffb866',.5,14);lampL.base=.5;scene.add(hemi,sun,sun.target,lampL);
  makeFarm();room=new T.Group;scene.add(room);makeEgg();
  you=new T.Group;const b=new T.Group;b.add(mesh(HF.geom(HF.you.body())));you.add(b);legs=[-.1,.1].map(x=>{const l=mesh(HF.geom(HF.you.leg()));l.position.set(x,.36,0);you.add(l);return l});arms=[-.25,.25].map(x=>{const a=mesh(HF.geom(HF.you.arm()));a.position.set(x,.8,.02);a.rotation.z=x>0?.25:-.25;b.add(a);return a});scene.add(you);
- W.ok=true;input(c);syncOut();syncRoom();
+ W.ok=true;input(c);syncOut();syncRoom();syncInside();
  const size=()=>R.setSize(innerWidth,innerHeight,false);size();addEventListener('resize',size);
  let last=0,skip=0;const loop=n=>{requestAnimationFrame(loop);if(document.hidden||W.mode=='book')return void(last=n);
   /* seated study only needs a gentle frame rate, which saves battery */
   if(W.mode=='study'&&!hatching&&n-last<45)return;const dt=Math.min(.05,(n-last)/1000);last=n;step(dt,n/1000);R.render(scene,cam)};requestAnimationFrame(loop)};
-W.debug=()=>({P,view,pets,items,calls:R?.info.render.calls,tris:R?.info.render.triangles});
+W.debug=()=>({P,view,pets,inside,items,blocks:room?.blocks,calls:R?.info.render.calls,tris:R?.info.render.triangles});
 W.warp=(x,z)=>{P.x=x;P.z=z};
 }

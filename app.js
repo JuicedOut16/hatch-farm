@@ -84,7 +84,7 @@ function build(ms,end){
 let want=0;
 function play(ms,end){
  stopTrack();const b=build(ms,end),me=++want;
- if(!b){Promise.all(['quiet','chime'].map(load).concat(songs().map(load))).then(()=>{if(me==want&&build(ms,end))left()>1500?track(left()):preview()});return false}
+ if(!b){Promise.all(['quiet','chime'].map(load).concat(songs().map(load))).then(()=>{if(me==want&&build(ms,end))left()>1500?track(left()):walking()?ambient():preview()});return false}
  trackURL=URL.createObjectURL(b);player.src=trackURL;return true}
 function track(ms){
  stopTrack();if(!canTrack()||ms<1500)return;
@@ -93,15 +93,25 @@ function track(ms){
  try{navigator.mediaSession.metadata=new MediaMetadata({title:S.docs.brk?'Break time':'Study time',artist:'Hatch farm'})}catch{}}
 /* a short listen when a sound is picked and no timer is running */
 function preview(){if(play(15000,'quiet'))player.play().catch(()=>{})}
-function stopTrack(){want++;trackEnd=0;player.pause();if(trackURL){player.removeAttribute('src');player.load();URL.revokeObjectURL(trackURL);trackURL=''}}
-player.addEventListener('pause',()=>{if(player.paused&&trackEnd&&!player.ended&&Date.now()<trackEnd){held=true;trackEnd=0;soundBtn()}});
+/* music while walking the farm or room. It stops when she leaves, or puts the app away, unless a timer is running */
+let amb=false,blocked=false;
+const walking=()=>/farm|room/.test(view.v)&&!document.hidden&&left()<=0&&!guest;
+function ambient(){
+ const on=walking()&&!silent()&&pref.sound!='quiet';
+ if(!on){if(amb)stopTrack();return}
+ if(amb||blocked||!play(18e5,'quiet'))return;
+ amb=true;player.play().catch(()=>{amb=false;blocked=true});
+ try{navigator.mediaSession.metadata=new MediaMetadata({title:'Farm music',artist:'Hatch farm'})}catch{}}
+player.addEventListener('ended',()=>{amb=false});
+function stopTrack(){amb=false;want++;trackEnd=0;player.pause();if(trackURL){player.removeAttribute('src');player.load();URL.revokeObjectURL(trackURL);trackURL=''}}
+player.addEventListener('pause',()=>{if(amb&&player.paused&&!player.ended&&!document.hidden){amb=false;held=true;soundBtn();return}if(player.paused&&trackEnd&&!player.ended&&Date.now()<trackEnd){held=true;trackEnd=0;soundBtn()}});
 function hush(){stopTrack();clearInterval(breakOver.i);try{speechSynthesis.cancel()}catch{}try{tts?.stop()}catch{}}
 /* the one place sound is switched: Off means no rain, no chimes and no voice */
-function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();songs().forEach(load);if(v=='off')hush();if(left()>1500)track(left());else if(v!='off'&&v!='quiet')preview();else stopTrack();if($('#snd'))$('#snd').value=v;soundBtn()}
+function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();songs().forEach(load);if(v=='off')hush();if(left()>1500)track(left());else if(walking()){stopTrack();ambient()}else if(v!='off'&&v!='quiet')preview();else stopTrack();if($('#snd'))$('#snd').value=v;soundBtn()}
 function soundBtn(){const o=silent(),b=$('#mute');b.setAttribute('aria-pressed',!o);b.setAttribute('aria-label',o?'Sound is off, turn it on':'Sound is on, turn it off');b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h4L12 5v14l-5-4.500H3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${o?'<path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>':'<path d="M16 9q2.600 3 0 6M19 6.500q5 5.500 0 11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'}</svg><span>Sound ${o?'off':'on'}</span>`}
 const left=()=>{const t=S.docs.timer,b=S.docs.brk;return t?t.run?t.target*6e4-spent(t):0:b?b.start+b.len*6e4-Date.now():0};
 /* browsers only allow sound after a touch, so a reloaded page picks the track up at the next one */
-addEventListener('pointerdown',()=>{wake();if(player.paused&&canTrack()&&left()>1500)track(left())},true);
+addEventListener('pointerdown',()=>{wake();blocked=false;if(player.paused&&canTrack()&&left()>1500)track(left())},true);
 let desk,tts;
 async function alertUser(msg){
  if(!(trackEnd&&!player.paused))bell();
@@ -200,6 +210,7 @@ function study(force){
  wireAlerts();tick();fit()}
 let flash=0;
 function tick(){
+ if(ready)ambient();
  const t=T(),b=S.docs.brk,pill=$('#pill');let txt='',f=0;
  /* never let a track outlive its timer */
  if(trackEnd&&left()<=0&&trackEnd-Date.now()>3000)stopTrack();
@@ -239,8 +250,10 @@ async function hatch(id){
 
 /* ---------- shops ---------- */
 const shopOpen=()=>!$('#shop').hidden;
-const seen=()=>live().filter(a=>!a.barn).slice(-30);
-function sync(){W.sync({pets:seen().map(a=>({id:a.id,sp:a.sp})),items:items(),room:roomNow(),furn:F.filter(f=>has('f-'+f.id)&&!S.docs['f-'+f.id].off).map(f=>f.id)});W.theme()}
+/* the house holds six. Until she picks who lives there, her four newest animals pop in as well as roaming the farm */
+const HOUSE=6,inHouse=()=>live().filter(a=>a.inn&&!a.barn),house=()=>{const h=inHouse();return h.length?h.slice(-HOUSE):live().filter(a=>!a.barn).slice(-4)};
+const seen=()=>live().filter(a=>!a.barn&&!a.inn).slice(-30);
+function sync(){W.sync({house:house().map(a=>({id:a.id,sp:a.sp})),pets:seen().map(a=>({id:a.id,sp:a.sp})),items:items(),room:roomNow(),furn:F.filter(f=>has('f-'+f.id)&&!S.docs['f-'+f.id].off).map(f=>f.id)});W.theme()}
 const img=(src,alt='')=>src?`<img src="${src}" alt="${alt}">`:'';
 function shop(){
  const c=seeds(),B=$('#shop'),keepX=[...B.querySelectorAll('.goods')].map(g=>g.scrollLeft);
@@ -278,9 +291,9 @@ function book(){
 function pics(){cancelAnimationFrame(pics.f);const t=performance.now();for(const i of document.querySelectorAll('#book [data-p]')){if(performance.now()-t>14){pics.f=requestAnimationFrame(pics);return}const s=W.petPic(i.dataset.p);if(s)i.src=s;i.removeAttribute('data-p')}}
 $('#book').onclick=e=>{const b=e.target.closest('[data-s]');if(b)info(b.dataset.s)};
 function info(sp){const s=SP[sp];if(!s)return;
- $('#info').innerHTML=img(W.petPic(sp),s.n)+`<p class="r${s.r}"><b>${RAR[s.r]}</b></p><h2>${s.n}</h2>`+live().filter(a=>a.sp==sp).reverse().map(a=>`<div class="one"><label>Name<input type="text" id="n-${a.id}" data-n="${a.id}" maxlength="20" value="${esc(a.name)}" placeholder="No name yet"></label><p class="soft">${a.min?`Hatched ${new Date(a.at).toLocaleDateString()} after ${dur(a.min)}${a.sub?' of '+esc(a.sub):''}`:'Your starter animal'}</p><label class="row chk"><input type="checkbox" id="b-${a.id}" data-b="${a.id}"${a.barn?'':' checked'}>Roaming the farm</label></div>`).join('')+'<button id="shut">Done</button>';
+ $('#info').innerHTML=img(W.petPic(sp),s.n)+`<p class="r${s.r}"><b>${RAR[s.r]}</b></p><h2>${s.n}</h2>`+live().filter(a=>a.sp==sp).reverse().map(a=>`<div class="one"><label>Name<input type="text" id="n-${a.id}" data-n="${a.id}" maxlength="20" value="${esc(a.name)}" placeholder="No name yet"></label><p class="soft">${a.min?`Hatched ${new Date(a.at).toLocaleDateString()} after ${dur(a.min)}${a.sub?' of '+esc(a.sub):''}`:'Your starter animal'}</p><label>Lives in<select id="b-${a.id}" data-b="${a.id}">${[['farm','The farm'],['house','The study house'],['barn','The barn, resting']].map(([v,t])=>`<option value="${v}"${v==(a.barn?'barn':a.inn?'house':'farm')?' selected':''}>${t}</option>`).join('')}</select></label></div>`).join('')+'<button id="shut">Done</button>';
  $('#shut').onclick=()=>$('#info').close();$('#info').showModal()}
-$('#info').onchange=e=>{const d=e.target.dataset;if(d.n)edit(d.n,{name:e.target.value.trim()});if(d.b)edit(d.b,{barn:!e.target.checked});draw()};
+$('#info').onchange=e=>{const d=e.target.dataset;if(d.n)edit(d.n,{name:e.target.value.trim()});if(d.b){const v=e.target.value;if(v=='house'&&!S.docs[d.b].inn&&inHouse().length>=HOUSE){say('The house is full. It fits six animals.');e.target.value=S.docs[d.b].barn?'barn':'farm';return}edit(d.b,{barn:v=='barn',inn:v=='house'});if(v=='house')say(nameOf(S.docs[d.b])+' moved into the house.')}draw()};
 $('#info').onclick=e=>{if(e.target===$('#info'))$('#info').close()};
 
 /* ---------- views ---------- */
@@ -296,7 +309,7 @@ function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub'}[locatio
  document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
  W.go(v=='hub'?'book':v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
 addEventListener('hashchange',view);addEventListener('resize',fit);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+document.addEventListener('visibilitychange',()=>{ambient();if(!document.hidden)tick()});
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());
 new MutationObserver(()=>W.theme()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 new ResizeObserver(fit).observe($('#panel'));soundBtn();
