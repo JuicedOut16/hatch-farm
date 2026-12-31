@@ -1,0 +1,254 @@
+/* Saving, timer, breaks, alerts and the panels. */
+const RAR=['Common','Uncommon','Rare','Epic','Legendary'];
+const GLOW=['#b9d68a','#5fe0c6','#8dbcff','#ff9be0','#ffd257'];
+/* chance of each rarity (percent) by minutes studied */
+const EGGS=[
+{min:0,name:'Pebble egg',c:'#e9dcc3',m:'#b79a72',k:'dot',o:[90,10,0,0,0]},
+{min:15,name:'Speckled egg',c:'#a9dccb',m:'#3f8f7c',k:'dot',o:[70,25,5,0,0]},
+{min:25,name:'Meadow egg',c:'#ffe27a',m:'#ef8f3a',k:'wave',o:[45,38,14,3,0]},
+{min:45,name:'Berry egg',c:'#ff9d9a',m:'#c93551',k:'zig',o:[20,40,30,9,1]},
+{min:60,name:'Frost egg',c:'#a8d4ff',m:'#3d72cf',k:'zig',o:[5,30,40,20,5]},
+{min:90,name:'Royal egg',c:'#b67de0',m:'#ffd257',k:'star',o:[0,10,40,37,13]},
+{min:120,name:'Cosmic egg',c:'#27306f',m:'#ffe58a',k:'star',o:[0,0,25,45,30]}];
+{
+const $=s=>document.querySelector(s),{A,SP,G,GD,F,ROOMS}=HF;
+const FD=Object.fromEntries(F.map(f=>[f.id,f])),RD=Object.fromEntries(ROOMS.map(r=>[r.id,r]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const eggK=m=>EGGS.findLastIndex(e=>m>=e.min),eggFor=m=>EGGS[eggK(m)];
+
+/* ---------- saving: this device first, then the account copy ---------- */
+const KEY='hatchfarm1';let S={docs:{},dirty:{}},pref={min:25,sub:'',brk:5,sound:'rain',voice:true},ready=false,col=null,busy=false;
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'));pref=Object.assign(pref,JSON.parse(localStorage.getItem(KEY+'p')||'{}'))}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'p',JSON.stringify(pref))}catch{}};
+const put=(id,o)=>{if(o)S.docs[id]=o;else delete S.docs[id];S.dirty[id]=Date.now()+Math.random();keep();flush()};
+async function flush(){
+ if(!col||!ready||busy)return;busy=true;
+ try{for(let id;id=Object.keys(S.dirty)[0];){const v=S.dirty[id],d=S.docs[id];
+  if(d)await col.doc(id).set(d);else await col.doc(id).delete();
+  if(S.dirty[id]===v)delete S.dirty[id];keep()}}
+ catch{setTimeout(flush,15000)}
+ busy=false}
+const go=()=>{if(!ready){ready=true;flush();draw()}};
+async function connect(){
+ if(!window.claude?.use)return go();
+ const t=setTimeout(go,10000);
+ try{const db=await claude.use('db'),u=await claude.use('user'),id=u&&await u.id();
+  if(!db||!id){clearTimeout(t);return go()}
+  col=db.collection('data/users/'+id);
+  col.onSnapshot(q=>{if(q.metadata?.fromCache)return;
+   const n={};q.docs.forEach(d=>n[d.id]=d.data());
+   for(const k in S.dirty){if(S.docs[k])n[k]=S.docs[k];else delete n[k]}
+   S.docs=n;keep();clearTimeout(t);if(ready){flush();draw()}else go()},()=>{clearTimeout(t);go()});
+ }catch{clearTimeout(t);go()}}
+const list=t=>Object.entries(S.docs).filter(([,d])=>d.t==t).map(([id,d])=>({id,...d})).sort((a,b)=>a.at-b.at);
+const pets=()=>list('a'),live=()=>pets().filter(a=>a.done&&SP[a.sp]),items=()=>list('i').filter(i=>GD[i.k]);
+/* one-off room purchases: ids r-<room> and f-<furniture> */
+const has=k=>k=='r-cabin'||!!S.docs[k],price=k=>k[0]=='r'?RD[k.slice(2)]?.p:FD[k.slice(2)]?.p;
+const seeds=()=>pets().reduce((s,a)=>s+a.min,0)-items().reduce((s,i)=>s+GD[i.k].p,0)-list('u').reduce((s,u)=>s+(price(u.id)||0),0);
+const roomNow=()=>{const r=S.docs.home?.room;return r&&has('r-'+r)?r:'cabin'};
+const edit=(id,p)=>{if(S.docs[id])put(id,{...S.docs[id],...p})};
+const say=m=>{const s=$('#say');s.textContent=m;s.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>s.hidden=true,3600)};
+const dur=m=>m<60?m+' min':Math.floor(m/60)+' hr'+(m%60?' '+m%60+' min':'');
+const nameOf=a=>a.name||SP[a.sp].n;
+
+/* ---------- sound and alerts ---------- */
+let ac;const tone=(f,at,l=.5,v=.14)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+l)};
+const wake=()=>{try{ac??=new(window.AudioContext||webkitAudioContext);ac.resume()}catch{}};
+const bell=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.18,.9,.2));
+/* One audio track exactly as long as what's left, ending in a chime. The device keeps
+   playing it behind other apps, so the chime lands even when this page is asleep. */
+const player=new Audio;let trackEnd=0,trackURL='',chunks={};
+const RATE=8000;
+function chunk(kind){return chunks[kind]??=(()=>{const n=RATE*10,b=new Uint8Array(n);let a=0,c=0;for(let i=0;i<n;i++){if(kind=='rain'){const w=Math.random()*2-1;a+=.35*(w-a);c+=.02*(w-c);b[i]=128+Math.round(a*15+c*26+(Math.random()<.0008?(Math.random()-.5)*50:0))}else b[i]=128}return b})()}
+function chime(){return chunks.end??=(()=>{const n=RATE*9,b=new Uint8Array(n);for(let i=0;i<n;i++){let v=0;for(let r=0;r<3;r++)[523,659,784,1047].forEach((f,k)=>{const t=i/RATE-r*2.8-k*.2;if(t>0&&t<2)v+=Math.sin(6.2832*f*t)*Math.exp(-t*2.6)});b[i]=128+Math.max(-126,Math.min(126,v*62))}return b})()}
+function track(ms){
+ stopTrack();if(pref.sound=='off'||ms<1500)return;
+ const n=Math.floor(ms/1000*RATE),c=chunk(pref.sound),e=chime(),parts=[];for(let k=0;k<Math.floor(n/c.length);k++)parts.push(c);parts.push(c.subarray(0,n%c.length),e);
+ const h=new DataView(new ArrayBuffer(44)),L=n+e.length,w=(o,s)=>[...s].forEach((x,i)=>h.setUint8(o+i,x.charCodeAt(0)));
+ w(0,'RIFF');h.setUint32(4,36+L,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,RATE,true);h.setUint32(28,RATE,true);h.setUint16(32,1,true);h.setUint16(34,8,true);w(36,'data');h.setUint32(40,L,true);
+ trackURL=URL.createObjectURL(new Blob([h.buffer,...parts],{type:'audio/wav'}));player.src=trackURL;trackEnd=Date.now()+ms;player.play().catch(()=>{trackEnd=0});
+ try{navigator.mediaSession.metadata=new MediaMetadata({title:S.docs.brk?'Break time':'Study time',artist:'Hatch farm'})}catch{}}
+function stopTrack(){player.pause();trackEnd=0;if(trackURL){URL.revokeObjectURL(trackURL);trackURL=''}}
+const left=()=>{const t=S.docs.timer,b=S.docs.brk;return t?t.run?t.target*6e4-spent(t):0:b?b.start+b.len*6e4-Date.now():0};
+/* browsers only allow sound after a touch, so a reloaded page picks the track up at the next one */
+addEventListener('pointerdown',()=>{wake();if(player.paused&&left()>1500)track(left())},true);
+let desk,tts;
+async function alertUser(msg){
+ if(!(trackEnd&&!player.paused))bell();
+ say(msg);
+ try{if(desk?.notification)await desk.notification.show({body:msg})}catch{}
+ try{if('Notification'in window&&Notification.permission=='granted'){const r=await navigator.serviceWorker?.getRegistration?.();r?r.showNotification('Hatch farm',{body:msg,icon:'icon.png'}):new Notification('Hatch farm',{body:msg})}}catch{}
+ if(pref.voice)setTimeout(()=>{if(tts)tts.speak(msg,{language:'en'}).catch(()=>{});else try{speechSynthesis.speak(new SpeechSynthesisUtterance(msg))}catch{}},2600)}
+async function extras(){
+ if(window.claude?.use){[desk,tts]=await Promise.all([claude.use('desktop').catch(()=>null),claude.use('tts').catch(()=>null)]);
+  if(desk?.app)try{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#69b53e';x.fillRect(0,0,256,256);x.fillStyle='#ffe27a';x.beginPath();x.ellipse(128,138,68,88,0,0,7);x.fill();x.fillStyle='#ef8f3a';for(const p of[[105,95],[150,125],[100,150],[145,180]]){x.beginPath();x.arc(p[0],p[1],14,0,7);x.fill()}desk.app.dock.setIcon(c.toDataURL())}catch{}}
+ study(true)}
+
+/* ---------- timer ---------- */
+const T=()=>S.docs.timer;
+const spent=t=>t.acc+(t.run?Math.max(0,Date.now()-t.run):0);
+const rng=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+function pick(min,seed){
+ const r=rng(seed|0),o=eggFor(min).o;let x=r()*100,k=0;while(x>=o[k]&&k<4)x-=o[k++];
+ const own=new Set(pets().map(a=>a.sp)),c=A.filter(a=>a.r==k).flatMap(a=>Array((own.has(a.id)?1:3)*(a.f?2:1)).fill(a.id));
+ return c[Math.floor(r()*c.length)]}
+function finish(min,early){
+ const t=T();if(!t)return;
+ if(min>=5)put('a'+t.start,{t:'a',sp:pick(min,t.start),min,at:Date.now(),sub:t.sub||'',name:'',done:false});
+ put('timer',null);
+ if(early)stopTrack();
+ if(min>=5&&!early)alertUser(`Study time is done. Your ${eggFor(min).name} is ready to hatch.`);
+ else if(min>=5)bell();
+ draw()}
+const clock=ms=>{const s=Math.ceil(ms/1000),h=Math.floor(s/3600),p=n=>String(n).padStart(2,'0');return(h?h+':':'')+p(Math.floor(s/60)%60)+':'+p(s%60)};
+const day=(d=new Date)=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+function stats(){
+ const by={};pets().forEach(a=>{if(a.min){const k=day(new Date(a.at));by[k]=(by[k]||0)+a.min}});
+ const d=new Date;let n=0;if(!by[day(d)])d.setDate(d.getDate()-1);while(by[day(d)]){n++;d.setDate(d.getDate()-1)}
+ return(by[day()]?dur(by[day()])+' studied today':'Nothing studied yet today')+(n?`, ${n}-day streak`:'')}
+let phase='',asking=false,offer=0,hatchId='';
+const alerts=()=>{const np='Notification'in window&&Notification.permission=='default'&&!window.claude?.use;
+ return`<details id="al"><summary>Sound and alerts</summary><label for="snd">Sound while the timer runs</label><select id="snd"><option value="rain">Soft rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off</option></select><p class="soft">Rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
+function wireAlerts(){const s=$('#snd');if(!s)return;s.value=pref.sound;$('#vo').checked=pref.voice;
+ s.onchange=()=>{pref.sound=s.value;keep();left()>1500?track(left()):stopTrack()};$('#vo').onchange=e=>{pref.voice=e.target.checked;keep()};
+ $('#test').onclick=()=>{wake();alertUser('This is what an alert sounds like.')};
+ if($('#ask'))$('#ask').onclick=()=>Notification.requestPermission().then(()=>study(true));
+ desk?.install?.state().then(v=>{const b=$('#inst');if(!b||desk.fs)return;b.hidden=v!='available';b.onclick=()=>desk.install.request().catch(()=>{})}).catch(()=>{});
+ if(desk?.notification)desk.permissions.state('notifications').then(v=>{const b=$('#inst');if(b&&v=='prompt'){b.hidden=false;b.textContent='Allow notifications';b.onclick=()=>desk.permissions.request(['notifications']).then(()=>b.hidden=true).catch(()=>{})}}).catch(()=>{})}
+function study(force){
+ if(hatchId)return;
+ const t=T(),b=S.docs.brk,egg=pets().find(a=>!a.done&&SP[a.sp]);
+ const ph=t?'t'+t.start+!!t.run+asking:egg?'e'+egg.id:b?'b'+b.start:offer?'o'+offer:'s'+!pets().length+ready;
+ if(ph===phase&&!force)return;phase=ph;const Q=$('#panel');
+ if(t){W.setEgg(eggK(t.target),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
+  Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.sub?esc(t.sub)+', ':''}${dur(t.target)} for a ${eggFor(t.target).name}</p>`+
+  (asking?`<p><b>${m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">Stop now</button></div>`
+  :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button></div>`+alerts());
+  if(asking){$('#no').onclick=()=>{asking=false;study()};$('#yes').onclick=()=>{asking=false;const x=T();if(x)finish(Math.min(x.target,Math.floor(spent(x)/6e4)),true)}}
+  else{$('#pp').onclick=()=>{wake();const x=T();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();study()};$('#stop').onclick=()=>{asking=true;study()}}
+ }else if(egg){W.setEgg(eggK(egg.min),{ready:true});
+  Q.innerHTML=`<h2>Your ${eggFor(egg.min).name} is ready</h2><p>${egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
+  $('#open').onclick=()=>hatch(egg.id)
+ }else if(b){W.setEgg(0,{on:false});
+  Q.innerHTML=`<h2>Break time</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">Stretch, get some water, say hi to your animals. You'll hear a chime when it's over.</p><div class="row"><a class="btn go" href="#farm">Walk the farm</a><button id="endb">End break</button></div>`+alerts();
+  $('#endb').onclick=()=>{put('brk',null);stopTrack();study()}
+ }else if(offer){W.setEgg(0,{on:false});
+  Q.innerHTML=`<h2>Take a break?</h2><p>You earned one.</p><div class="chips c4">${[5,10,15,20].map(m=>`<button data-b="${m}" aria-pressed="${m==offer}">${m} min</button>`).join('')}</div><div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button></div>`;
+  Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{offer=+x.dataset.b;study()});
+  $('#sb').onclick=()=>{wake();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
+ }else{
+  Q.innerHTML=`<h2>Pick a study time</h2><div><div class="len"><b id="mm"></b><span class="soft" id="en"></span></div><input type="range" id="len" min="5" max="180" step="5" value="${pref.min}" aria-label="Study length in minutes"><div class="chips">${[15,25,45,60,90,120].map(m=>`<button data-m="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div>
+  <div><b>What could hatch</b><div class="bar" id="bar">${RAR.map((r,i)=>`<i class="r${i}"></i>`).join('')}</div><div class="odds" id="odds"></div></div>
+  <label>What are you studying?<input type="text" id="sub" maxlength="40" placeholder="Optional" value="${esc(pref.sub)}"></label>
+  <div class="row"><button class="go" id="start">Start studying</button>${!pets().length&&ready?'<button id="gift">Hatch a free starter egg</button>':''}</div><p class="soft">${stats()}</p>`+alerts();
+  const set=m=>{pref.min=m;keep();const e=eggFor(m);$('#len').value=m;$('#mm').textContent=dur(m);$('#en').textContent=e.name;W.setEgg(eggK(m));
+   Q.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m==m));
+   $('#bar').querySelectorAll('i').forEach((b,i)=>{b.style.width=e.o[i]+'%';b.hidden=!e.o[i]});
+   $('#odds').innerHTML=e.o.map((o,i)=>o?`<span class="r${i}">${RAR[i]} ${o}%</span>`:'').join('')};
+  set(pref.min);$('#len').oninput=e=>set(+e.target.value);
+  Q.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>set(+b.dataset.m));
+  $('#sub').oninput=e=>{pref.sub=e.target.value;keep()};
+  $('#start').onclick=()=>{wake();const n=Date.now();put('timer',{t:'t',start:n,target:pref.min,acc:0,run:n,sub:pref.sub.trim()});track(left());study()};
+  if($('#gift'))$('#gift').onclick=()=>{wake();put('a0',{t:'a',sp:pick(5,Date.now()),min:0,at:Date.now(),sub:'',name:'',done:false});hatch('a0')}
+ }
+ wireAlerts();tick();fit()}
+let flash=0;
+function tick(){
+ const t=T(),b=S.docs.brk,pill=$('#pill');let txt='',f=0;
+ if(t){const l=t.target*6e4-spent(t);if(l<=0&&ready)return finish(t.target);txt=clock(Math.max(0,l));f=1-l/t.target/6e4}
+ else if(b){const l=b.start+b.len*6e4-Date.now();if(l<=0){txt='00:00';f=1;if(ready&&!$('#over').open)breakOver(-l)}else{txt=clock(l);f=1-l/b.len/6e4}}
+ if($('#left')&&txt){$('#left').textContent=txt;$('#arc').style.width=f*100+'%'}
+ const egg=!t&&pets().some(a=>!a.done);
+ pill.hidden=view.v=='study'||!(txt||egg);pill.textContent=t?(t.run?'Studying ':'Paused ')+txt:egg?'Egg ready to hatch':'Break '+txt;
+ document.title=$('#over').open&&(flash^=1)?'Break is over':t?txt+(t.run?'':' paused'):egg?'Egg ready to hatch':b?'Break '+txt:'Hatch farm'}
+
+/* ---------- break over ---------- */
+function breakOver(late){
+ if(late>36e5){put('brk',null);return}
+ const D=$('#over');D.showModal();alertUser('Break is over. Time to get back to studying.');
+ let n=0;clearInterval(breakOver.i);breakOver.i=setInterval(()=>{if(!D.open||++n>5)return clearInterval(breakOver.i);bell()},15000);
+ $('#back').onclick=()=>{D.close();stopTrack();put('brk',null);location.hash='study';view()};
+ $('#more').onclick=()=>{D.close();put('brk',{t:'b',start:Date.now(),len:5});track(left());draw()}}
+$('#over').addEventListener('cancel',e=>e.preventDefault());
+
+/* ---------- hatching ---------- */
+async function hatch(id){
+ const a=S.docs[id];if(!a||hatchId)return;hatchId=id;const s=SP[a.sp],isNew=!live().some(x=>x.sp==a.sp),Q=$('#panel');phase='';
+ document.body.classList.add('hatching');Q.innerHTML='<h2 class="huge">Shh, watch</h2>';fit();
+ await W.hatch(a.sp,eggK(a.min),n=>{
+  if(n==1){tone(180,0,.12);tone(150,.2,.12)}
+  if(n==2){[170,210,180].forEach((f,i)=>tone(f,i*.2,.1));Q.innerHTML='<h2 class="huge">It’s cracking</h2>'}
+  if(n==3)for(let i=0;i<8;i++)tone(200+i*45,i*.17,.12,.1);
+  if(n==4)[523,659,784,1047,1319].slice(0,3+Math.min(2,s.r)).forEach((f,i)=>tone(f,i*.12,.9))});
+ edit(id,{done:true});
+ Q.innerHTML=`<p class="tag r${s.r}">${RAR[s.r]}${isNew?', new to your farm':''}</p><h2 class="huge">${s.n}</h2>${W.ok?'':`<p>${s.n} has hatched.</p>`}<form><input type="text" id="nm" maxlength="20" placeholder="Give it a name" aria-label="Name" autocomplete="off"><button class="go">Welcome to the farm</button></form>`;fit();
+ Q.querySelector('form').onsubmit=e=>{e.preventDefault();edit(id,{name:$('#nm').value.trim()});document.activeElement?.blur();hatchId='';W.hatchEnd();document.body.classList.remove('hatching');
+  if(a.min){offer=a.min>=60?15:a.min>=45?10:5;stopTrack();draw()}else{location.hash='farm';view()}}}
+
+/* ---------- shops ---------- */
+const shopOpen=()=>!$('#shop').hidden;
+const seen=()=>live().filter(a=>!a.barn).slice(-30);
+function sync(){W.sync({pets:seen().map(a=>({id:a.id,sp:a.sp})),items:items(),room:roomNow(),furn:F.filter(f=>has('f-'+f.id)&&!S.docs['f-'+f.id].off).map(f=>f.id)});W.theme()}
+const img=(src,alt='')=>src?`<img src="${src}" alt="${alt}">`:'';
+function shop(){
+ const c=seeds(),B=$('#shop'),keepX=[...B.querySelectorAll('.goods')].map(g=>g.scrollLeft);
+ const card=(k,n,p,pic,st)=>`<button data-k="${k}"${st=='no'?' disabled':''}${st=='on'?' aria-pressed="true"':''}>${img(pic)}<span>${n}</span><b>${{no:p+' seeds',buy:p+' seeds',on:k[0]=='r'?'You’re here':'In your room',off:k[0]=='r'?'Move in':'Put it back'}[st]}</b></button>`;
+ let h=`<div class="row top"><h2>${view.v=='farm'?'Build your farm':'Your study rooms'}</h2><b class="seeds">${c} seed${c==1?'':'s'}</b><button id="shut2">Close</button></div>`;
+ if(view.v=='farm')h+=`<div class="goods">${G.map(g=>card('g-'+g.id,g.n,g.p,W.itemPic(g),g.p>c?'no':'buy')).join('')}</div>`;
+ else{const st=(k,p,on)=>has(k)?on?'on':'off':p>c?'no':'buy';
+  h+=`<div class="goods">${ROOMS.map(r=>card('r-'+r.id,r.n,r.p,W.roomPic(r),st('r-'+r.id,r.p,roomNow()==r.id))).join('')}</div><h3>Furniture</h3><div class="goods">${F.map(f=>card('f-'+f.id,f.n,f.p,W.itemPic(f),st('f-'+f.id,f.p,!S.docs['f-'+f.id]?.off))).join('')}</div>`}
+ B.innerHTML=h;B.querySelectorAll('.goods').forEach((g,i)=>g.scrollLeft=keepX[i]||0);$('#shut2').onclick=()=>{B.hidden=true;fit()}}
+$('#shop').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k,id=k.slice(2),c=seeds();
+ if(k[0]=='g'){const g=GD[id];if(g.p>c)return;const n='i'+Date.now();put(n,{t:'i',k:id,at:Date.now(),...W.ahead()});sync();W.carry=n;$('#shop').hidden=true;say(g.n+' is in your hands. Walk to a good spot and put it down.')}
+ else if(k[0]=='r'){if(!has(k)){if(RD[id].p>c)return;put(k,{t:'u',at:Date.now()})}put('home',{t:'h',room:id});say('Welcome to your '+RD[id].n.toLowerCase()+'.')}
+ else{if(!has(k)){if(FD[id].p>c)return;put(k,{t:'u',at:Date.now()});say(FD[id].n+' added to your room.')}else edit(k,{off:!S.docs[k].off})}
+ draw()};
+$('#shopb').onclick=()=>{$('#shop').hidden=shopOpen();if(shopOpen())shop();fit()};
+
+/* ---------- things you walk up to ---------- */
+const NEAR={in:()=>['Go into the study house',()=>{location.hash='room'}],out:()=>['Go out to the farm',()=>{location.hash='farm'}],desk:()=>['Sit down and study',()=>{location.hash='study'}],
+ pet:n=>{const a=S.docs[n.id];return a&&['Pet '+nameOf(a),()=>{wake();W.hearts(n.id);[660,880,990].forEach((f,i)=>tone(f,i*.08,.2,.08));say(nameOf(a)+[' loves that.',' does a happy hop.',' wants more.'][Math.floor(Math.random()*3)])}]},
+ item:n=>{const i=S.docs[n.id];return i&&['Move '+GD[i.k].n.toLowerCase(),()=>{W.carry=n.id}]},
+ drop:()=>['Put it down',()=>{const id=W.carry,o=W.debug().items.get(id);W.carry=null;if(o)edit(id,W.toXY(o.g.position.x,o.g.position.z));sync()}]};
+let doing=null;
+W.onNear=n=>{const d=n&&NEAR[n.k](n);doing=d?.[1];$('#act').hidden=!d;$('#act').textContent=d?.[0]||'';$('#away').hidden=n?.k!='drop'};
+W.act=()=>doing?.();$('#act').onclick=()=>W.act();
+$('#away').onclick=()=>{const id=W.carry,g=GD[S.docs[id]?.k];W.carry=null;if(!g)return;put(id,null);draw();say(`${g.n} put away. You got ${g.p} seeds back.`)};
+{const j=$('#joy'),k=j.firstElementChild;let id=null;
+ const mv=e=>{if(e.pointerId!==id)return;const r=j.getBoundingClientRect(),m=r.width/2;let x=(e.clientX-r.left-m)/m,y=(e.clientY-r.top-m)/m;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}W.joy.x=x;W.joy.y=y;k.style.transform=`translate(${x*m*.62}px,${y*m*.62}px)`};
+ j.onpointerdown=e=>{id=e.pointerId;j.setPointerCapture(id);mv(e)};j.onpointermove=mv;j.onpointerup=j.onpointercancel=()=>{id=null;W.joy.x=W.joy.y=0;k.style.transform=''}}
+
+/* ---------- collection ---------- */
+function book(){
+ const n={};live().forEach(a=>n[a.sp]=(n[a.sp]||0)+1);
+ $('#book').innerHTML=`<h2>${Object.keys(n).length} of ${A.length} animals found</h2><p class="soft">Longer study sessions give you better odds of the rare ones.</p>`+RAR.map((r,i)=>`<section><h3 class="r${i}">${r}</h3><div class="grid">${A.filter(a=>a.r==i).map(a=>n[a.id]?`<button class="card" data-s="${a.id}">${img(W.petPic(a.id))}<b>${a.n}</b>${n[a.id]>1?' ×'+n[a.id]:''}</button>`:`<div class="card no">${img(W.petPic(a.id),'Mystery animal')}<b>Not found yet</b></div>`).join('')}</div></section>`).join('')}
+$('#book').onclick=e=>{const b=e.target.closest('[data-s]');if(b)info(b.dataset.s)};
+function info(sp){const s=SP[sp];if(!s)return;
+ $('#info').innerHTML=img(W.petPic(sp),s.n)+`<p class="r${s.r}"><b>${RAR[s.r]}</b></p><h2>${s.n}</h2>`+live().filter(a=>a.sp==sp).reverse().map(a=>`<div class="one"><label>Name<input type="text" id="n-${a.id}" data-n="${a.id}" maxlength="20" value="${esc(a.name)}" placeholder="No name yet"></label><p class="soft">${a.min?`Hatched ${new Date(a.at).toLocaleDateString()} after ${dur(a.min)}${a.sub?' of '+esc(a.sub):''}`:'Your starter animal'}</p><label class="row chk"><input type="checkbox" id="b-${a.id}" data-b="${a.id}"${a.barn?'':' checked'}>Roaming the farm</label></div>`).join('')+'<button id="shut">Done</button>';
+ $('#shut').onclick=()=>$('#info').close();$('#info').showModal()}
+$('#info').onchange=e=>{const d=e.target.dataset;if(d.n)edit(d.n,{name:e.target.value.trim()});if(d.b)edit(d.b,{barn:!e.target.checked});draw()};
+$('#info').onclick=e=>{if(e.target===$('#info'))$('#info').close()};
+
+/* ---------- views ---------- */
+function fit(){const p=view.v=='study'?$('#panel'):shopOpen()?$('#shop'):null,wide=innerWidth>760;W.inset=p?p.id=='panel'&&wide?{r:p.offsetWidth+20,b:0}:{r:0,b:p.offsetHeight}:{r:0,b:0};document.body.style.setProperty('--up',(view.v!='study'&&p?p.offsetHeight:0)+'px')}
+function draw(){sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
+function view(){let v={farm:'farm',room:'room',animals:'book'}[location.hash.slice(1)]||'study';
+ if(hatchId)v='study';
+ if(W.carry&&v!='farm')NEAR.drop()[1]();
+ if(view.v!=v)$('#shop').hidden=true;view.v=v;
+ $('#panel').hidden=v!='study';$('#book').hidden=v!='book';const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
+ $('#tips').hidden=!w||pref.walked;if(w&&!pref.walked)setTimeout(()=>{pref.walked=1;keep();$('#tips').hidden=true},9000);
+ document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+ W.go(v);if(v=='study')study(!T()&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
+addEventListener('hashchange',view);addEventListener('resize',fit);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());
+new MutationObserver(()=>W.theme()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+new ResizeObserver(fit).observe($('#panel'));
+player.onended=()=>tick();
+W.init($('#gl'));if(!W.ok)$('#no3d').hidden=false;
+view();connect();extras();
+/* a worker's clock keeps ticking in background tabs, where page timers are slowed down */
+try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'],{type:'text/javascript'})));w.onmessage=tick;w.onerror=()=>setInterval(tick,500)}catch{setInterval(tick,500)}
+if(document.querySelector('link[rel=manifest]'))navigator.serviceWorker?.register('sw.js').catch(()=>{});
+}
