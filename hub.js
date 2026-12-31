@@ -143,7 +143,7 @@ function klass(id){const c=S.docs[id],ns=lecs(id),q=ns.reduce((s,n)=>s+n.qs.leng
  ${oneBox()}
  <button data-do="del">Delete class</button>`}
 /* The app is only a workspace. A lecture counts as unsaved when what a copy would hold has changed since the last one */
-const sig=id=>{let h=5381;for(const c of JSON.stringify(sheet(id))+(S.docs[id].file?.name||''))h=(h*33^c.charCodeAt(0))>>>0;return h},unsaved=n=>(n.qs.length||n.notes||n.file)&&n.copy!=sig(n.id);
+const sig=id=>{let h=5381;for(const c of JSON.stringify(sheet(id))+(S.docs[id].file?.name||'')+(S.docs[id].ink||''))h=(h*33^c.charCodeAt(0))>>>0;return h},unsaved=n=>(n.qs.length||n.notes||n.file)&&n.copy!=sig(n.id);
 const group=id=>id?scope(id):list('n'),FMT=[['pdf','PDF'],['docx','Word'],['txt','Text']];
 const oneBox=()=>{const id=page(),l=group(id),u=l.filter(unsaved).length;return l.length?`<section class="box${u?' nx':''}"><h3>${id?'Save your copy':'Save your copies'}</h3><p>${u?`<b>${id[0]=='n'?'This lecture has':pl(u,'lecture')+(u==1?' has':' have')} changes you haven’t saved a copy of.</b>`:'Your copies are up to date.'}</p><p class="soft">Treat this app as a workspace, not your main storage. If the app or its data is removed, what’s in here can be lost. Keep your real copies in OneNote, Files or wherever you like.</p>${opt('copy',FMT)}<div class="row"><button class="go" data-do="save">${ready&&ready.id==id?'Tap to save it':id?'Save my copy':'Save copies of everything'}</button>${id?'<button data-do="copyall">Copy as text</button>':''}</div><p class="soft">${TF.copy=='pdf'?'PDF works best for OneNote.':TF.copy=='docx'?'Word is best if you want to edit it later.':'Text opens in any app.'} Your lecture files are included.</p></section>`:''};
 const writeBox=n=>`<form data-f="q"><label>Paste all your questions, one on each line<textarea id="qq" rows="6" placeholder="What does the SA node do?&#10;How many chambers does the heart have?"></textarea></label><div class="row"><button class="go">Add questions</button></div></form>`;
@@ -165,8 +165,13 @@ function lecture(id){const n={id,...S.docs[id]},c=S.docs[n.c],m=missed([n]),nx=n
  step(3,testBox(id),when('test'))+
  step(4,m?`<div class="row"><button class="go" data-do="run" data-m="miss">Review ${pl(m,'missed question')}</button></div>`:'',m?'They come back until you get each one right.':'Nothing missed right now. Questions you miss in any step show up here.')+
  oneBox()+`<button data-do="del">Delete lecture</button>`}
+/* drawing is off until she turns it on, so scrolling stays normal */
+const INK=['#d62b70','#2b2230','#2f62d9','#1f9a56','#ffd400'],INKN=['Pink','Black','Blue','Green','Yellow'];
+const bar=id=>{const f=LF.now(id),t=LF.tool;if(!f||f.kind=='text')return f?'<p class="soft">To draw on this lecture, save it as a PDF and upload that.</p>':'';
+ return`<div class="row tools" role="toolbar" aria-label="Drawing">${t.on?`${[['pen','Pen'],['hi','Highlighter'],['rub','Eraser']].map(([k,n])=>`<button data-do="ink" data-k="${k}" aria-pressed="${t.k==k}">${n}</button>`).join('')}${t.k=='rub'?'':INK.map((c,i)=>`<button class="dot" data-do="inkc" data-c="${c}" aria-label="${INKN[i]}" aria-pressed="${t.c==c}" style="--k:${c}"></button>`).join('')}<button data-do="inku">Undo</button><button class="go" data-do="inkon">Done drawing</button>`:'<button data-do="inkon">Draw on lecture</button>'}</div>`};
+const rebar=()=>{const t=$('.tools');if(t)t.outerHTML=bar(page());$('#paper')?.classList.toggle('drawing',LF.tool.on)};
 /* lecture on one side, questions on the other */
-const see=id=>{const n={id,...S.docs[id]};return`<div class="row top">${back(id,'Done')}<h2>${esc(n.name)}</h2></div>${jobBox(id)}<div class="split"><div id="paper" tabindex="0" aria-label="Lecture"></div><section class="box">${writeBox(n)}${aiBox(n)}${n.qs.length?rows(n):''}</section></div>`};
+const see=id=>{const n={id,...S.docs[id]};return`<div class="row top">${back(id,'Done')}<h2>${esc(n.name)}</h2></div>${jobBox(id)}<div class="split"><div class="side">${bar(id)}<div id="paper" tabindex="0" aria-label="Lecture"></div></div><section class="box">${writeBox(n)}${aiBox(n)}${n.qs.length?rows(n):''}</section></div>`};
 /* everything for a lecture or a class, for the PDF and the text copy */
 function sheet(id){const ns=scope(id),L=[];for(const n of ns){if(ns.length>1)L.push(['h',n.name]);
   for(const[t,l]of[['My questions',n.qs.filter(q=>q.by!='ai')],['AI questions',n.qs.filter(q=>q.by=='ai')]])if(l.length){L.push(['h',t]);l.forEach((q,i)=>{L.push(['q',`${i+1}. ${q.q}${q.s?' ★':''}`],['a',q.a||'No answer yet']);const w=[q.st=='out'?'From outside the lecture':q.st=='no'?'Not in the lecture':q.p?'From '+q.p:'',q.st=='chk'?'double-check this one':'',q.m?'missed':''].filter(Boolean).join(', ');if(w)L.push(['n',w]);L.push(['gap'])})}
@@ -180,7 +185,7 @@ async function upload(files){
   if(f.size>8e7){bad++;say(f.name+' is too big. Keep files under 80 MB.');continue}
   let id=p;const name=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim().slice(0,80);
   if(many){const x=lecs(p).find(n=>n.name==name);id=x?x.id:'n'+(Date.now()+i)}
-  try{const r=await LF.put(id,f),file={name:f.name,n:r.pages.length,unit:r.unit,scan:LF.words(r)<40*r.pages.length&&LF.words(r)<2000&&r.kind!='text'?1:0};
+  try{if(S.docs[id]?.file&&S.docs[id].file.name!=f.name)await LF.dropInk(id);const r=await LF.put(id,f),file={name:f.name,n:r.pages.length,unit:r.unit,scan:LF.words(r)<40*r.pages.length&&LF.words(r)<2000&&r.kind!='text'?1:0};
    if(S.docs[id])edit(id,{file});else put(id,{t:'n',c:p,name,at:Date.now()+i,qs:[],notes:'',done:{},file});last=r.kept?(file.scan?f.name+' is pictures, so AI can’t read its words.':pl(files.length,'lecture')+' ready.'):'It works for now, but this device couldn’t save the file.'}
   catch(e){bad++;last=e.message=='offline'?'Connect to the internet to open PDFs the first time.':/^(ppt|doc|key|pages)$/i.test(f.name.split('.').pop())?`${f.name} is an older format. Save it as a PDF and upload that.`:`Couldn’t open ${f.name}. Try saving it as a PDF.`}}
  draw(true);say(last)}
@@ -197,7 +202,7 @@ function draw(force){
  el.innerHTML='<div>'+(p=='run'?runView():p[0]=='c'&&S.docs[p]?klass(p):sp?see(p):p[0]=='n'&&S.docs[p]?lecture(p):home())+'</div>';
  if(same&&p!='run')el.querySelectorAll('details').forEach((d,i)=>d.open=!!open[i]);else el.scrollTop=0;
  if(same&&p!='run'){el.scrollTop=top;if(qv&&$('#qq')&&!DO.sent)$('#qq').value=qv}DO.sent=0;
- if(sp){if(keepP){$('#paper').replaceWith(keepP);keepP.scrollTop=pt}else{const b=$('#paper'),f=LF.now(p);if(f)LF.view(f,b).catch(()=>{b.textContent='Couldn’t show this file.'});else{b.textContent=S.docs[p].notes||(f===undefined?'Opening the lecture…':'This lecture’s file isn’t on this device.');if(f===undefined)draw.p=''}}}
+ if(sp){if(keepP){$('#paper').replaceWith(keepP);keepP.scrollTop=pt}else{const b=$('#paper'),f=LF.now(p);if(f)LF.view(f,b,()=>{if(S.docs[p])edit(p,{ink:Date.now()})}).catch(()=>{b.textContent='Couldn’t show this file.'});else{b.textContent=S.docs[p].notes||(f===undefined?'Opening the lecture…':'This lecture’s file isn’t on this device.');if(f===undefined)draw.p=''}}}
  now.k='';now()}
 /* the timer strip on the first page */
 function now(){const b=$('#now');if(!b)return;const s=X.state(),k=s.k+classes().length;
@@ -214,9 +219,10 @@ const DO={
  async save(){const id=page();if(ready?.id!=id){say('Making your copy…');
    /* one sheet for a lecture or class; from the hub's first page, one for each class */
    const f=[],l=group(id).filter(n=>S.docs[n.c]);for(const k of id?[id]:[...new Set(l.map(n=>n.c))]){const nm=titleOf(k).replace(/[\\/:*?"<>|]/g,' ').trim()+' study sheet.';f.push(await LF.make(TF.copy,nm,titleOf(k),subOf(k),sheet(k)))}
-   for(const n of l){const x=await LF.get(n.id);if(x?.buf)f.push(new File([x.buf],x.name,{type:x.type}))}ready={id,f,l:l.map(n=>[n.id,sig(n.id)])}}
+   for(const n of l){const x=await LF.get(n.id);if(x?.buf){f.push(new File([x.buf],x.name,{type:x.type}));await LF.ink(n.id);if(LF.drawn(x))f.push(await LF.withInk(x,x.name.replace(/\.[^.]+$/,'')+' with my drawing.pdf'))}}ready={id,f,l:l.map(n=>[n.id,sig(n.id)])}}
   try{const r=await LF.save(ready.f,dl);if(r=='again'){draw(true);return say('Your copy is ready. Tap once more to save it.')}if(r!='no'){for(const[k,v]of ready.l)if(S.docs[k])edit(k,{copy:v});say(r=='saved'?'Saved. In OneNote, use Insert, then File.':'Copy sent.')}}catch{say('It wasn’t saved. Try again.')}ready=null;draw(true)},
  copyall(){const id=page();copy(titleOf(id)+'\n'+subOf(id)+'\n\n'+sheet(id).map(([,t])=>t||'').join('\n'),'Copied. Paste it into a OneNote page.')},
+ ink(b){LF.tool.k=b.dataset.k;rebar()},inkc(b){LF.tool.c=b.dataset.c;rebar()},inku(){if(!LF.undo($('#paper')))say('Nothing to undo.')},inkon(){LF.tool.on=!LF.tool.on;rebar();if(!LF.tool.on)LF.flushInk()},
  didcards(){const n=S.docs[page()];edit(page(),{done:{...n.done,cards:Date.now()}});draw(true)},
  imp(){const n=S.docs[page()],add=$('#imp').value.split('\n').map(l=>l.split(/\t| [-–] /)).filter(p=>p.length>1&&p[0].trim()).map(([q,...a])=>({id:uid(),q:q.trim(),a:a.join(' - ').trim(),by:'quizlet'}));if(!add.length)return say('No cards found. Each line needs a term, a tab, then the answer.');edit(page(),{qs:[...n.qs,...add].slice(0,500)});say(pl(add.length,'card')+' added.');draw(true)},
  exp(b,e){const q=S.docs[page()].qs.filter(x=>x.a);if(!q.length){e.preventDefault();return say('Get or type some answers first, so your cards have a back.')}copy(q.map(x=>x.q.replace(/\s+/g,' ')+'\t'+x.a.replace(/\s+/g,' ')).join('\n'),pl(q.length,'card')+' copied. In Quizlet, tap Import and paste.')},

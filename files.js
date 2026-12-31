@@ -7,7 +7,7 @@ const tx=async(m,f)=>{const d=await open();return new Promise((ok,no)=>{const t=
 const mem={};
 LF.get=async id=>mem[id]??=await tx('readonly',s=>s.get(id)).catch(()=>null)||null;
 LF.now=id=>mem[id];
-LF.del=id=>{delete mem[id];return tx('readwrite',s=>s.delete(id)).catch(()=>{})};
+LF.del=id=>{delete mem[id];LF.dropInk(id);return tx('readwrite',s=>s.delete(id)).catch(()=>{})};
 LF.put=async(id,file)=>{const r={id,name:file.name,type:file.type,...await read(file)};r.buf=await file.arrayBuffer();mem[id]=r;try{navigator.storage?.persist?.()}catch{}
  try{await tx('readwrite',s=>s.put(r));r.kept=true}catch{r.kept=false}return r};
 const script=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(Error('offline'));document.head.append(e)});
@@ -36,14 +36,49 @@ async function read(file){
 LF.text=r=>r?r.pages.map((t,i)=>(r.unit?`[${r.unit} ${i+1}]\n`:'')+t).join('\n\n'):'';
 LF.words=r=>r?r.pages.join('').replace(/\s/g,'').length:0;
 /* show the lecture in el, drawing PDF pages only as they come into view */
-LF.view=async(r,el)=>{
- el.textContent='';
- if(r.kind=='img'){const i=new Image;i.alt=r.name;i.src=URL.createObjectURL(new Blob([r.buf],{type:r.type}));i.onload=()=>URL.revokeObjectURL(i.src);el.append(i);return}
+LF.view=async(r,el,onInk)=>{
+ el.textContent='';r.ink=await LF.ink(r.id);el.r=r;el.onInk=onInk;el.classList.toggle('drawing',!!LF.tool.on);
+ const page=(p,inner)=>{const w=document.createElement('div');w.className='pg';const k=document.createElement('canvas');k.className='ink';k.dataset.p=p;w.append(inner,k);el.append(w);pen(k,el,r,p);return k};
+ if(r.kind=='img'){const i=new Image;i.alt=r.name;i.src=URL.createObjectURL(new Blob([r.buf],{type:r.type}));const k=page(1,i);i.onload=()=>{URL.revokeObjectURL(i.src);size(k,r)};return}
  if(r.kind!='pdf'){r.pages.forEach((t,i)=>{const s=document.createElement('div');s.className='slide';if(r.unit){const b=document.createElement('b');b.textContent=r.unit+' '+(i+1);s.append(b)}const p=document.createElement('p');p.textContent=t;s.append(p);el.append(s)});return}
  const d=await openPdf(r.buf),io=new IntersectionObserver(l=>l.forEach(async x=>{const c=x.target;if(!x.isIntersecting||c.done)return;c.done=1;
-  const g=await d.getPage(+c.dataset.p),b=g.getViewport({scale:1}),w=Math.min(1600,el.clientWidth*Math.min(2,devicePixelRatio)),v=g.getViewport({scale:w/b.width});c.width=v.width;c.height=v.height;c.style.aspectRatio='auto';g.render({canvasContext:c.getContext('2d'),viewport:v}).promise.catch(()=>{})}),{root:el,rootMargin:'500px'});
+  const g=await d.getPage(+c.dataset.p),b=g.getViewport({scale:1}),w=Math.min(1600,el.clientWidth*Math.min(2,devicePixelRatio)),v=g.getViewport({scale:w/b.width});c.width=v.width;c.height=v.height;c.style.aspectRatio='auto';g.render({canvasContext:c.getContext('2d'),viewport:v}).promise.catch(()=>{});size(c.nextSibling,r)}),{root:el,rootMargin:'500px'});
  const f=(await d.getPage(1)).getViewport({scale:1});
- for(let i=1;i<=d.numPages;i++){const c=document.createElement('canvas');c.dataset.p=i;c.setAttribute('role','img');c.setAttribute('aria-label','Page '+i);c.style.aspectRatio=f.width+'/'+f.height;c.width=c.height=1;el.append(c);io.observe(c)}};
+ for(let i=1;i<=d.numPages;i++){const c=document.createElement('canvas');c.dataset.p=i;c.setAttribute('role','img');c.setAttribute('aria-label','Page '+i);c.style.aspectRatio=f.width+'/'+f.height;c.width=c.height=1;page(i,c);io.observe(c)}};
+
+/* ---------- drawing on lectures ---------- */
+/* strokes are kept by page as {c,w,h,p:[x,y,…]} in parts of the page width, so they fit at any size */
+LF.tool={on:false,k:'pen',c:'#d62b70'};
+const inks={};LF.ink=async id=>inks[id]??=(await tx('readonly',s=>s.get('ink:'+id)).catch(()=>null))?.ink||{};
+LF.drawn=r=>!!r&&r.kind!='text'&&Object.values(inks[r.id]||{}).some(l=>l.length);
+LF.dropInk=id=>{delete inks[id];return tx('readwrite',s=>s.delete('ink:'+id)).catch(()=>{})};
+const stroke=(x,s,W)=>{const p=s.p;x.save();x.strokeStyle=x.fillStyle=s.c;x.lineWidth=s.w*W;x.lineCap=x.lineJoin='round';if(s.h){x.globalAlpha=.35;x.globalCompositeOperation='multiply'}x.beginPath();
+ if(p.length<3){x.arc(p[0]*W,p[1]*W,s.w*W/2,0,7);x.fill()}else{x.moveTo(p[0]*W,p[1]*W);for(let i=2;i<p.length-2;i+=2)x.quadraticCurveTo(p[i]*W,p[i+1]*W,(p[i]+p[i+2])/2*W,(p[i+1]+p[i+3])/2*W);x.lineTo(p[p.length-2]*W,p[p.length-1]*W);x.stroke()}x.restore()};
+const paintInk=(k,l,now)=>{const x=k.getContext('2d');x.clearRect(0,0,k.width,k.height);for(const s of l||[])stroke(x,s,k.width);if(now)stroke(x,now,k.width)};
+const size=(k,r)=>{const b=k.previousSibling;if(!b.clientWidth)return;const q=Math.min(2,devicePixelRatio);k.width=b.clientWidth*q;k.height=b.clientHeight*q;paintInk(k,r.ink[k.dataset.p])};
+const undo=[];let penSeen=false,wait;
+const kept=(el,r)=>{clearTimeout(wait);wait=setTimeout(()=>LF.flushInk(),600);LF.flushInk=()=>{clearTimeout(wait);LF.flushInk=()=>{};el.onInk?.();return tx('readwrite',s=>s.put({id:'ink:'+r.id,ink:r.ink})).catch(()=>{})}};LF.flushInk=()=>{};
+addEventListener('pagehide',()=>LF.flushInk());addEventListener('hashchange',()=>LF.flushInk());
+function pen(k,el,r,p){
+ let s=null,who=null,before=null;const fingers=new Map;
+ const at=e=>{const b=k.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.width].map(v=>Math.round(v*1e4)/1e4)};
+ const rub=([x,y])=>{const l=r.ink[p]||[],n=l.filter(t=>{for(let i=0;i<t.p.length;i+=2){const j=Math.min(i+2,t.p.length-2),dx=t.p[j]-t.p[i],dy=t.p[j+1]-t.p[i+1],q=Math.max(0,Math.min(1,((x-t.p[i])*dx+(y-t.p[i+1])*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(t.p[i]+dx*q-x,t.p[i+1]+dy*q-y)<.012+t.w/2)return false}return true});if(n.length!=l.length){r.ink[p]=n;paintInk(k,n)}};
+ k.addEventListener('pointerdown',e=>{if(!LF.tool.on)return;e.preventDefault();k.setPointerCapture(e.pointerId);if(e.pointerType=='pen')penSeen=true;
+  if(e.pointerType=='touch'){fingers.set(e.pointerId,e.clientY);/* with a Pencil, or with two fingers, touch scrolls */if(penSeen||fingers.size>1){if(who!=null&&fingers.has(who)){s=null;who=null;if(before){r.ink[p]=before}paintInk(k,r.ink[p])}return}}
+  if(who!=null)return;who=e.pointerId;before=r.ink[p]||[];const t=LF.tool;if(t.k=='rub')return rub(at(e));s={c:t.k=='hi'?t.c=='#2b2230'?'#ffd400':t.c:t.c,w:t.k=='hi'?.026:.0038,p:at(e)};if(t.k=='hi')s.h=1;paintInk(k,r.ink[p],s)});
+ k.addEventListener('pointermove',e=>{if(!LF.tool.on)return;if(fingers.has(e.pointerId)){const y=fingers.get(e.pointerId);fingers.set(e.pointerId,e.clientY);if(who!=e.pointerId){el.scrollTop-=(e.clientY-y)/(penSeen?1:fingers.size);return}}
+  if(who!=e.pointerId)return;for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const a=at(q);if(!s)rub(a);else if(Math.hypot(a[0]-s.p[s.p.length-2],a[1]-s.p[s.p.length-1])>.0012)s.p.push(...a)}if(s)paintInk(k,r.ink[p],s)});
+ const end=e=>{fingers.delete(e.pointerId);if(who!=e.pointerId)return;who=null;if(s){r.ink[p]=[...(r.ink[p]||[]),s];s=null}if(r.ink[p]!=before){undo.push([r,p,before]);if(undo.length>50)undo.shift();kept(el,r)}};
+ k.addEventListener('pointerup',end);k.addEventListener('pointercancel',end)}
+LF.undo=el=>{const i=undo.findLastIndex(u=>u[0]==el.r);if(i<0)return false;const[[r,p,b]]=undo.splice(i,1);r.ink[p]=b;const k=el.querySelector(`.ink[data-p="${p}"]`);if(k)paintInk(k,b);kept(el,r);return true};
+addEventListener('resize',()=>{const el=document.querySelector('#paper');if(el?.r)el.querySelectorAll('.ink').forEach(k=>{if(k.width>300||r0(k))size(k,el.r)})});
+const r0=k=>k.previousSibling.done||k.previousSibling.tagName=='IMG';
+/* the lecture with the drawings on it, as a PDF */
+LF.withInk=async(r,name)=>{
+ const out=[],shot=async(c,x,p,w,h)=>{for(const s of(await LF.ink(r.id))[p]||[])stroke(x,s,c.width);const b=await new Promise(q=>c.toBlob(q,'image/jpeg',.88));out.push({j:new Uint8Array(await b.arrayBuffer()),W:c.width,H:c.height,w,h})},c=document.createElement('canvas'),x=c.getContext('2d');
+ if(r.kind=='img'){const i=await createImageBitmap(new Blob([r.buf],{type:r.type})),k=Math.min(1,2000/i.width);c.width=i.width*k;c.height=i.height*k;x.drawImage(i,0,0,c.width,c.height);await shot(c,x,1,595,595*c.height/c.width)}
+ else{const d=await openPdf(r.buf);for(let p=1;p<=d.numPages;p++){const g=await d.getPage(p),b=g.getViewport({scale:1}),v=g.getViewport({scale:1500/b.width});c.width=v.width;c.height=v.height;await g.render({canvasContext:x,viewport:v}).promise;await shot(c,x,p,b.width,b.height);g.cleanup()}d.destroy()}
+ return new File([pdf(out)],name,{type:'application/pdf'})};
 
 /* ---------- study sheet ---------- */
 /* lines: [style, text]. Pages are drawn as pictures, so every letter and symbol comes out right in OneNote */
@@ -58,11 +93,13 @@ LF.sheet=async(title,sub,lines)=>{
  for(const l of wrap('h',title))await line('h',l);for(const l of wrap('n',sub))await line('n',l);await line('gap');
  for(const[st,t]of lines){if(st=='gap'){await line('gap');continue}const w=wrap(st,t);if((st=='q'||st=='h')&&y+F[st][2]*(w.length+1)>H-M&&w.length<20){await flush();page()}for(const l of w)await line(st,l)}
  await flush();
+ return pdf(jpg.map(j=>({j,W,H,w:595,h:842})))};
+function pdf(pages){
  const enc=new TextEncoder,parts=[],off=[];let n=0;const add=b=>{b=typeof b=='string'?enc.encode(b):b;parts.push(b);n+=b.length},obj=(i,s)=>{off[i]=n;add(i+' 0 obj\n'+s)};
- add('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>\nendobj\n');obj(2,`<</Type/Pages/Count ${jpg.length}/Kids[${jpg.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>\nendobj\n`);
- jpg.forEach((j,i)=>{const k=3+i*3,s='q 595 0 0 842 0 0 cm /I Do Q';obj(k,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents ${k+1} 0 R/Resources<</XObject<</I ${k+2} 0 R>>>>>>\nendobj\n`);obj(k+1,`<</Length ${s.length}>>stream\n${s}\nendstream\nendobj\n`);obj(k+2,`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`);add(j);add('\nendstream\nendobj\n')});
+ add('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>\nendobj\n');obj(2,`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>\nendobj\n`);
+ pages.forEach(({j,W,H,w,h},i)=>{const k=3+i*3,s=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} 0 0 cm /I Do Q`;obj(k,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w.toFixed(2)} ${h.toFixed(2)}]/Contents ${k+1} 0 R/Resources<</XObject<</I ${k+2} 0 R>>>>>>\nendobj\n`);obj(k+1,`<</Length ${s.length}>>stream\n${s}\nendstream\nendobj\n`);obj(k+2,`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`);add(j);add('\nendstream\nendobj\n')});
  const at=n,m=off.length;add(`xref\n0 ${m}\n0000000000 65535 f \n${off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${m}/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`);
- return new Blob(parts,{type:'application/pdf'})};
+ return new Blob(parts,{type:'application/pdf'})}
 /* Word file: a plain zip with the smallest set of parts Word and OneNote accept */
 const crc=u=>{let c=~0;for(const b of u){c^=b;for(let k=8;k--;)c=c>>>1^(c&1?0xEDB88320:0)}return~c>>>0};
 function zip(files){const E=new TextEncoder,out=[],dir=[];let at=0;
