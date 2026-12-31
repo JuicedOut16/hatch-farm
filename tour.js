@@ -10,6 +10,7 @@ const TOURS={
  {n:1,go:'study',at:'#snd',t:'Choose your music',d:'It plays while you study and while you walk around.'},
  {n:1,go:'study',at:'#hues',t:'Change the app color',d:'Pink, red, blue, green or black.'},
  {n:1,go:'study',at:'#mute',t:'Sound on or off',d:'Off means no music and no chime.'},
+ {n:5,go:'study',at:'#bku',t:'Back up your farm',d:'Your farm lives on this device. Save a backup file now and then, so you can get it back or move it to a new iPad.'},
  {n:1,go:'farm',at:'#joy',t:'Walk around your farm',d:'Push the stick to walk and drag anywhere to look around. Walk up to an animal to pet it.'},
  {n:1,go:'farm',at:'#shopb',t:'Build your farm',d:'Studying earns seeds. Spend them on trees, fences and more.'},
  {n:1,go:'room',at:'#shopb',t:'Decorate your room',d:'Buy furniture and new room styles. Your animals can live in here too.'},
