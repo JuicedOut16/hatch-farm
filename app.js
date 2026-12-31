@@ -171,6 +171,8 @@ function stats(){
 let hub=null,phase='',asking=false,offer=0,hatchId='';
 /* when a break ends the rest of the farm locks until the next full study session, or End session */
 const locked=()=>!!S.docs.lock,lock=()=>put('lock',{t:'l',at:Date.now()}),unlock=()=>{if(locked())put('lock',null)};
+/* a paused timer locks it too, so a pause is not a free break */
+const paused=()=>{const t=T();return!!t&&!t.run&&!t.test},shutOut=()=>locked()||paused();
 const endBtn=()=>locked()?'<button id="ends">End session</button>':'';
 function endSession(){if(T()){asking='end';study();return}if(bonus()&&asking!='idle'){asking='idle';location.hash='study';study(true);return}asking=false;dropSes();unlock();say('Session ended. The farm is open.');location.hash='farm';view()}
 /* a practice run: same timer, alert and hatch, but the animal only visits and nothing is saved */
@@ -195,9 +197,9 @@ function study(force){
  if(t){W.setEgg(eggK(t.test?pref.min:rare(t.target,t.base)),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
   Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.test?'This is a test. Switch to another app now and wait for the alert.':(t.sub?esc(t.sub)+', ':'')+dur(t.target)+' for a '+eggFor(rare(t.target,t.base)).name}</p>`+
   (asking?`<p><b>${t.test?'Stop the test?':m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}${!t.test&&t.base?` You’ll also lose your ${dur(t.base)} of rarity time.`:''}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">${asking=='end'?'End session':'Stop now'}</button></div>`
-  :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button>${endBtn()}</div>${locked()?'<p class="soft">The farm opens again when this timer is done.</p>':''}`+alerts());
+  :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button>${endBtn()}</div>${locked()?'<p class="soft">The farm opens again when this timer is done.</p>':paused()?'<p class="soft">The farm is closed while your timer is paused.</p>':''}`+alerts());
   if(asking){$('#no').onclick=()=>{asking=false;study()};$('#yes').onclick=()=>{const end=asking=='end';asking=false;if(end)unlock();const x=T(),m=x?Math.min(x.target,Math.floor(spent(x)/6e4)):0;if(x)finish(m,true);if(end&&m<5)endSession()}}
-  else{$('#pp').onclick=()=>{wake();const x=T();held=false;soundBtn();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();study()};$('#stop').onclick=()=>{asking=true;study()}}
+  else{$('#pp').onclick=()=>{wake();const x=T();held=false;soundBtn();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();draw()};$('#stop').onclick=()=>{asking=true;study()}}
  }else if(egg){W.setEgg(eggK(egg.rm||egg.min),{ready:true});
   Q.innerHTML=`<h2>Your ${egg.test?'test egg':eggFor(egg.rm||egg.min).name} is ready</h2><p>${egg.test?'Did you get the alert? ':egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
   $('#open').onclick=()=>hatch(egg.id)
@@ -205,8 +207,8 @@ function study(force){
   Q.innerHTML=`<h2>Break time</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${b.test?'This is a test. Switch to another app now and wait for the alert.':'Stretch, get some water, say hi to your animals. I’ll tell you when it’s over.'}</p><div class="row"><a class="btn go" href="#farm">Walk the farm</a><button id="endb">End break</button></div>`+alerts();
   $('#endb').onclick=()=>{if(!b.test)lock();logBreak(b);put('brk',null);stopTrack();view()}
  }else if(offer){W.setEgg(0,{on:false});
-  Q.innerHTML=`<h2>Take a break?</h2><div><div class="len"><b id="bm"></b></div><input type="range" id="blen" min="1" max="30" step="1" value="${offer}" aria-label="Break length in minutes"><div class="chips">${[1,5,10,15,20,30].map(m=>`<button data-b="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div><p class="soft">Explore all you like. When the break ends, the farm locks until your next study session is done.</p>${bonus()?`<p class="soft">Start studying again within ${KEEP} minutes to keep your rarity time.</p>`:''}<div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button>${bellBtn()}</div>`;if($('#ask2'))$('#ask2').onclick=askPerm;
-  const sb=m=>{offer=pref.brk=m;keep();$('#blen').value=m;$('#bm').textContent=dur(m);Q.querySelectorAll('[data-b]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.b==m))};sb(offer);$('#blen').oninput=e=>sb(+e.target.value);Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>sb(+x.dataset.b));
+  Q.innerHTML=`<h2>Take a break?</h2><div><div class="len"><b id="bm"></b></div><input type="range" id="blen" min="1" max="30" step="1" value="${offer}" aria-label="Break length in minutes"><div class="chips">${[1,5,10,15,20,30].map(m=>`<button data-b="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div><p id="bg"></p><p class="soft">Explore all you like. When the break ends, the farm locks until your next study session is done.</p>${bonus()?`<p class="soft">Start studying again within ${KEEP} minutes to keep your rarity time.</p>`:''}<div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button>${bellBtn()}</div>`;if($('#ask2'))$('#ask2').onclick=askPerm;
+  const sb=m=>{offer=pref.brk=m;keep();$('#blen').value=m;$('#bm').textContent=dur(m);const gs=GAMES.filter(g=>m>=g.min).map(g=>g.n);$('#bg').innerHTML=`<b>Break games:</b> ${gs.join(', ')}`;Q.querySelectorAll('[data-b]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.b==m))};sb(offer);$('#blen').oninput=e=>sb(+e.target.value);Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>sb(+x.dataset.b));
   $('#sb').onclick=()=>{wake();askPerm();held=false;soundBtn();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
  }else{
   Q.innerHTML=`<h2>${locked()?'Back to work':'Pick a study time'}</h2>${locked()?'<p class="soft" style="text-align:center">The farm is locked until you finish a study session.</p>':''}<div><div class="len"><b id="mm"></b><span class="soft" id="en"></span></div><input type="range" id="len" min="5" max="180" step="5" value="${pref.min}" aria-label="Study length in minutes"><div class="chips">${[15,25,45,60,90,120].map(m=>`<button data-m="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div>
@@ -228,9 +230,13 @@ function study(force){
  if($('#ends'))$('#ends').onclick=endSession;
  wireAlerts();tick();fit()}
 let flash=0;
+/* break games: only during a real break, never beside a timer, a lock or the break-alert test */
+const onBreak=()=>{const b=S.docs.brk;return b&&!b.test&&!T()&&!locked()&&left()>0?b:null};
+const games=makePlay({brk:onBreak,left,pref,keep,tone,clock,esc,mine:()=>[...new Set(live().map(a=>a.sp))]});
 function tick(){
  if(ready)ambient();
  if(ready&&S.docs.ses&&!T()&&!bonus()){asking=false;dropSes();draw()}
+ games.tick();$('#playb').hidden=!onBreak();
  const t=T(),b=S.docs.brk,pill=$('#pill');let txt='',f=0;
  /* never let a track outlive its timer */
  if(trackEnd&&left()<=0&&trackEnd-Date.now()>3000)stopTrack();
@@ -318,13 +324,13 @@ $('#info').onclick=e=>{if(e.target===$('#info'))$('#info').close()};
 
 /* ---------- views ---------- */
 function fit(){const p=view.v=='study'?$('#panel'):view.v=='me'?$('#look'):shopOpen()?$('#shop'):null,wide=innerWidth>760;W.inset=p?p.id!='shop'&&wide?{r:p.offsetWidth+20,b:0}:{r:0,b:p.offsetHeight}:{r:0,b:0};document.body.style.setProperty('--up',(!/study|me/.test(view.v)&&p?p.offsetHeight:0)+'px')}
-function draw(){const L=locked();document.body.classList.toggle('locked',L);document.querySelectorAll('nav a').forEach(a=>!/study|hub/.test(a.hash)&&(L?a.setAttribute('aria-disabled','true'):a.removeAttribute('aria-disabled')));if(L&&view.v&&!/study|hub/.test(view.v))return view();hub?.draw();sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
+function draw(){const L=shutOut();document.body.classList.toggle('locked',L);document.querySelectorAll('nav a').forEach(a=>!/study|hub/.test(a.hash)&&(L?a.setAttribute('aria-disabled','true'):a.removeAttribute('aria-disabled')));if(L&&view.v&&!/study|hub/.test(view.v))return view();hub?.draw();sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
 function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub',me:'me'}[location.hash.slice(1).split('/')[0]]||'study';
  if(hatchId)v='study';
- if(locked()&&v!='study'&&v!='hub'){v='study';say('Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
+ if(shutOut()&&v!='study'&&v!='hub'){v='study';say(paused()?'Your timer is paused. The farm opens when you resume.':'Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
  if(W.carry&&v!='farm')NEAR.drop()[1]();
  if(view.v!=v)$('#shop').hidden=true;if(view.v=='me'&&v!='me'){look.first=0;pref.made=1;keep()}view.v=v;
- $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';$('#look').hidden=v!='me';if(v=='me')look();if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
+ $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';$('#look').hidden=v!='me';if(v=='me')look();if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;if(!w)games.shut();$('#shopb').textContent=v=='farm'?'Build':'Decorate';
  $('#tips').hidden=!w||pref.walked;if(w&&!pref.walked)setTimeout(()=>{pref.walked=1;keep();$('#tips').hidden=true},9000);
  document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
  W.go(v=='hub'?'book':v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
@@ -342,6 +348,7 @@ $('#look').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b
  if(d.tab){tab=d.tab;$('#look').scrollTop=0;return look()}if(d.reset){put('me',null)}else{const l=me(),k=d.k;if(k=='body'&&d.v!=l.body){const keep=Object.fromEntries(Object.keys(START.girl).map(x=>[x,l[x]]));l.was={...l.was,[l.body]:keep};if(START[d.v])Object.assign(l,l.was[d.v]||START[d.v])}l[k]=LOOK[k].many?l[k].includes(d.v)?l[k].filter(x=>x!=d.v):[...l[k],d.v]:d.v;l.t='me';put('me',l)}
  look();draw();$(`#look [data-k="${d.k}"][data-v="${d.v}"]`)?.focus()};
 document.addEventListener('click',e=>{if(e.target.closest('#meb,#meb2')){look.from=view.v=='study'?'study':view.v;location.hash='me'}});
+$('#playb').onclick=()=>{wake();if($('#shop'))$('#shop').hidden=true;games.open()};
 addEventListener('hashchange',view);addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{ambient();if(!document.hidden)tick()});
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());

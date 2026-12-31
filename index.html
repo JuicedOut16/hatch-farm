@@ -83,6 +83,18 @@ details[open]{display:grid;gap:8px}details p{font-size:14px}
 dialog{border:0;color:var(--ink);background:var(--panel);border-radius:26px;width:min(460px,calc(100% - 32px));max-height:86%;padding:24px;text-align:center;margin:auto}
 dialog::backdrop{background:rgba(8,20,30,.55)}dialog h2{font-size:34px}
 #info>img{width:190px;margin:auto}
+#play{position:fixed;inset:0;z-index:25;overflow-y:auto;background:radial-gradient(var(--dot) 7px,transparent 7.5px) 0 0/40px 40px,var(--panel);padding:calc(14px + env(safe-area-inset-top,0px)) max(16px,4vw) calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;-webkit-user-select:none;user-select:none}
+#play h2{text-align:center;font-size:26px}.ptop,.pinfo{display:flex;justify-content:space-between;align-items:center;margin:0}.pinfo{font-size:18px;width:100%;max-width:900px;align-self:center}
+#play.sky{background:light-dark(#d8f1ff,#1e3348)}#play.farm{background:light-dark(#d3f0bd,#24402a)}
+.pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;width:100%;max-width:900px;align-self:center}.pg .card{display:grid;justify-items:center;align-content:start;gap:4px;padding:14px;font-size:16px;font-weight:500}.pg img{width:130px;height:130px}.pg b{font-size:19px}.pg .card:disabled{opacity:.6}
+#pbox{position:relative;flex:1;min-height:340px;overflow:hidden;border-radius:26px;touch-action:manipulation}
+.sky #pbox{touch-action:none}.duck{position:absolute;left:50%;bottom:-6px;width:150px;transform:translateX(-50%)}
+#play .bub{position:absolute;left:0;top:0;min-height:0;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.95);background:radial-gradient(circle at 32% 28%,#fff 0 9%,rgba(255,255,255,.35) 22%,rgba(120,190,255,.35) 60%,rgba(255,150,210,.5));box-shadow:0 3px 8px rgba(40,90,140,.2)}#play .bub.gold{background:radial-gradient(circle at 32% 28%,#fff 0 9%,#ffe99a 25%,#f7b733)}.bub.pop{opacity:0;scale:1.4;transition:opacity .16s,scale .16s}
+#pbox.hs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1;width:100%;max-width:900px;align-self:center;overflow:visible}@media(max-width:600px){#pbox.hs{grid-template-columns:repeat(3,1fr)}}
+#play .spot{position:relative;background:none;padding:0;min-height:96px;border-radius:20px;overflow:visible}.spot img{position:absolute;pointer-events:none}.spot .prop{left:50%;bottom:0;height:84%;max-width:100%;object-fit:contain;transform:translateX(-50%)}.spot .who{left:50%;bottom:16%;height:40%;transform:translateX(-50%);opacity:0;transition:transform .35s,height .35s}
+.spot.found .who{z-index:2;height:72%;opacity:1;transform:translate(-50%,8%)}.spot.found .prop{opacity:.35}.spot.no .prop{animation:wig .3s}.spot.peek:not(.found) .who{animation:peek 1s}@keyframes wig{25%{margin-left:-8px}75%{margin-left:8px}}@keyframes peek{0%{opacity:1}35%,60%{opacity:1;transform:translate(-50%,-92%)}100%{opacity:1}}
+.pend{display:grid;gap:12px;justify-items:center;text-align:center;margin:auto}.pend .big{margin:0}.rest{background:var(--well);border-radius:20px;padding:14px 20px;margin:0}
+.vet{display:grid;gap:16px;width:100%;max-width:640px;align-self:center}.pat{display:flex;align-items:center;gap:12px;font-size:18px}.pat img{width:140px;height:140px;flex:none}.vet .pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.vet ul{margin:10px 0 0;padding-left:20px}.treat{display:grid;gap:8px;margin-top:6px}.treat button{text-align:left;border-radius:18px}.vet button:disabled:not([aria-pressed=true]){opacity:.5}
 #over p{margin:10px 0 20px}#over .row{justify-content:center}
 .one{text-align:start;border-top:2px solid var(--line);margin-top:14px;padding:14px 0 0;display:grid;gap:6px}#shut{margin-top:12px}
 #say{position:fixed;left:50%;top:186px;transform:translateX(-50%);background:var(--ink);color:var(--panel);border-radius:14px;padding:10px 18px;font-weight:700;z-index:300;width:max-content;max-width:90vw;text-align:center}
@@ -151,7 +163,7 @@ nav a[aria-disabled]{opacity:.45}
 <a id="pill" href="#study" hidden></a>
 <div id="panel"><h2>Waking up the farm</h2></div>
 <div id="look" hidden></div>
-<div id="walk" hidden><div id="tips">Stick or arrow keys to walk, drag to look around</div><div id="joy" aria-hidden="true"><i></i></div><div id="acts"><button id="act" class="go" hidden></button><button id="away" hidden>Put away</button></div><div id="side"><button id="meb">My look</button><button id="shopb">Build</button></div></div>
+<div id="walk" hidden><div id="tips">Stick or arrow keys to walk, drag to look around</div><div id="joy" aria-hidden="true"><i></i></div><div id="acts"><button id="act" class="go" hidden></button><button id="away" hidden>Put away</button></div><div id="side"><button id="playb" hidden>Break games</button><button id="meb">My look</button><button id="shopb">Build</button></div></div>
 <div id="shop" hidden></div>
 <div id="book" hidden></div>
 <div id="hub" hidden></div>
@@ -168,6 +180,7 @@ nav a[aria-disabled]{opacity:.45}
 <script src="files.js"></script>
 <script src="hub.js"></script>
 <script src="tour.js"></script>
+<script src="play.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

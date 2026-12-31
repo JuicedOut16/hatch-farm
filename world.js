@@ -223,7 +223,7 @@ W.init=c=>{
  you=new T.Group;you.add(new T.Group);W.dress(state.me);scene.add(you);
  W.ok=true;input(c);syncOut();syncRoom();syncInside();
  const size=()=>R.setSize(innerWidth,innerHeight,false);size();addEventListener('resize',size);
- let last=0,skip=0;const loop=n=>{requestAnimationFrame(loop);if(document.hidden||W.mode=='book')return void(last=n);
+ let last=0,skip=0;const loop=n=>{requestAnimationFrame(loop);if(document.hidden||W.still||W.mode=='book')return void(last=n);
   /* seated study only needs a gentle frame rate, which saves battery */
   if(W.mode=='study'&&!hatching&&n-last<45)return;const dt=Math.min(.05,(n-last)/1000);last=n;step(dt,n/1000);R.render(scene,cam)};requestAnimationFrame(loop)};
 W.debug=()=>({P,view,pets,inside,items,blocks:room?.blocks,calls:R?.info.render.calls,tris:R?.info.render.triangles});
