@@ -12,7 +12,7 @@ const edit=(id,p)=>S.docs[id]&&put(id,{...S.docs[id],...p}),uid=()=>Date.now().t
 const mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(Math.random()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
 const count=p=>{const k='g'+day(),o=S.docs[k]||{t:'g',at:Date.now(),made:0,ans:0,right:0};put(k,{...o,...Object.fromEntries(Object.entries(p).map(([a,b])=>[a,(o[a]||0)+b]))})};
 const pl=(n,w)=>n+' '+w+(n==1?'':'s'),missed=ns=>ns.reduce((s,n)=>s+n.qs.filter(q=>q.m).length,0);
-const STEPS=[['make','Lecture and questions'],['recall','Active learning'],['cards','Flashcards and Quizlet'],['test','AI test'],['miss','Missed questions']];
+const STEPS=[['make','Lecture and questions'],['recall','Active learning'],['cards','Flashcards and Quizlet'],['test','Practice test'],['miss','Missed questions']];
 const did=(n,k)=>k=='make'?n.qs.length>0:k=='miss'?!!n.done?.test&&!missed([n]):!!n.done?.[k];
 const next=n=>missed([n])&&n.done?.test?STEPS[4]:STEPS.find(([k])=>!did(n,k));
 const copy=async(t,m)=>{let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch{}a.remove()}say(ok?m:'Copying didn’t work on this device.')};
@@ -55,7 +55,6 @@ function clean(v,ns){if(!Array.isArray(v))v=v?.questions;if(!Array.isArray(v))re
  /* multiple choice only: build missing choices from her other answers; a new question without any is dropped */
  if(TF.fmt=='mc'){const pool=[...new Set([...all(ns),...out].map(x=>x.a).filter(Boolean))];for(const i of out)if(!i.o&&i.a){const w=mix(pool.filter(a=>a!=i.a)).slice(0,3);if(w.length==3)i.o=mix([i.a,...w])}}
  return mix(out.filter(i=>TF.fmt!='mc'||i.o||i.id))}
-function parse(t){for(const[a,b]of[['{','}'],['[',']']].sort((x,y)=>(t.indexOf(x[0])+1||1e9)-(t.indexOf(y[0])+1||1e9))){const s=t.slice(t.indexOf(a),t.lastIndexOf(b)+1);for(const c of[s,s.replace(/[“”]/g,'"')])try{return JSON.parse(c)}catch{}}return null}
 const norm=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 /* put a reply where it belongs; false means it wasn't usable */
 function take(j,v){
@@ -63,7 +62,7 @@ function take(j,v){
  if(j.kind=='test'){const q=clean(v,ns);if(!q.length)return false;keepJob(null);begin(j.id,'test',q);return true}
  const A=Array.isArray(v.answers)?v.answers:[],N=j.kind=='ans'&&Array.isArray(v.new)?v.new:[];if(!A.length&&!N.length)return false;
  const body=norm(txt(n,1e6)),by=Object.fromEntries(A.filter(x=>x?.id).map(x=>[x.id,x]));let got=0,no=0;
- const src=x=>({p:x.p?String(x.p).slice(0,60):'',st:norm(x.s||'').length>7&&body.includes(norm(x.s))?'':'chk'});
+ const src=x=>({p:x.p?String(x.p).slice(0,60):'',st:norm(x.s||'').length>7&&body.includes(norm(x.s))?'':'chk',...(x.low?{st:'chk'}:{})});
  const qs=n.qs.map(q=>{const x=by[q.id];if(!x||q.a)return q;const a=x.a==null||/^null$/i.test(x.a)?'':String(x.a).trim();
   if(!a){no++;return{...q,st:'no'}}got++;return j.kind=='out'?{...q,a,p:'',st:'out'}:{...q,a,...src(x)}});
  const have=new Set(qs.map(q=>norm(q.q))),add=N.filter(x=>x?.q&&x.a&&!have.has(norm(x.q))).slice(0,30).map(x=>({id:uid(),q:String(x.q).trim(),a:String(x.a).trim(),by:'ai',...src(x)}));
@@ -72,18 +71,31 @@ function take(j,v){
 async function start(kind,id,n=0){
  const ns=scope(id);if(busy||!ns.length)return;
  if(kind!='out'&&!hasText(ns))return say('Upload the lecture first, or paste its text into your notes.');
- const j={kind,id,n,at:Date.now()},p=prompt(j);
- if(!sample){keepJob(j);draw(true);copy(p,'Copied. Paste it into Claude or ChatGPT.');return}
+ const j={kind,id,n,at:Date.now()};if(!sample)return local(j,ns);
+ const p=prompt(j);
  busy=true;keepJob(j);draw(true);
  try{const v=await sample.json(p);busy=false;if(!take(j,v)){keepJob(null);say('The reply didn’t make sense. Try again.');draw(true)}}
- catch(e){busy=false;keepJob(null);if(e?.code=='not_granted'){sample=null;say('Claude isn’t allowed here, so you can copy the request instead.')}else say(e?.code=='rate_limited'?'Too many requests right now. Try again in a few minutes.':'That didn’t come through. Try again.');draw(true)}}
+ catch(e){busy=false;keepJob(null);if(e?.code=='not_granted'){sample=null;draw(true)}if(kind!='out')return local(j,ns);say(e?.code=='rate_limited'?'Too many requests right now. Try again in a few minutes.':'That didn’t come through. Try again.');draw(true)}}
+/* without Claude, the app reads the lecture itself (brain.js): same buttons, nothing to copy, nothing leaves the device */
+let seenI={};const indexOf=n=>{const f=LF.now(n.id),t=(f?LF.text(f).length:0)+'|'+(n.notes||'');if(seenI[n.id]?.t!=t)seenI[n.id]={t,I:BRAIN.index([...(f?BRAIN.units(f.pages,f.unit):[]),...(n.notes?BRAIN.units([n.notes],'').map(u=>({...u,p:'My notes',pi:-1})):[])],n.name)};return seenI[n.id].I};
+function local(j,ns){try{
+ if(j.kind=='ans'){const n=ns[0],I=indexOf(n),nw=j.n?BRAIN.write(I,j.n,n.qs.map(q=>q.q)):[],v={answers:open(n).map(q=>({id:q.id,a:null,...BRAIN.answer(I,q.q)})),new:nw.map(({q,a,p,s})=>({q,a,p,s}))};
+  if(!take(j,v)){say('There isn’t enough text in this lecture to make questions. Adding notes helps.')}return}
+ if(j.kind=='test'){const must=musts(ns),k=Math.max(0,TF.num-must.length),v=must.map(q=>{const n=ns.find(n=>n.id==q.lec),r=q.a?null:BRAIN.answer(indexOf(n),q.q);return{id:q.id,q:q.q,a:q.a||r?.a||'',l:ns.indexOf(n)+1}});
+  /* share the new questions between the lectures, then fill any gap from the ones with more to say */
+  const by=ns.map(n=>BRAIN.write(indexOf(n),k,n.qs.map(q=>q.q)).filter(x=>TF.fmt!='mc'||x.w)),nw=[];for(let r=0;nw.length<k&&by.some(b=>b[r]);r++)by.forEach((b,i)=>{if(b[r]&&nw.length<k)nw.push({...b[r],l:i+1})});
+  nw.forEach((x,i)=>v.push({q:x.q,a:x.a,l:x.l,w:(x.p?x.p+': ':'')+x.s,...(x.w&&(TF.fmt=='mc'||TF.fmt=='mix'&&i%2==0)?{o:[x.a,...x.w]}:{})}));
+  if(!v.length||!take(j,v))say('There isn’t enough text here to make a test. Add questions or notes first.')}
+ }catch(e){console.error(e);say('That didn’t work. Try again.')}}
+
 const NAMES={ans:'answers from your lecture',out:'answers from outside your lecture',test:'your test'};
-/* waiting for a reply: a spinner line with Claude built in, otherwise the paste box */
-const jobBox=id=>!job||job.id!=id?'':busy?`<section class="box nx"><b>AI is working on ${NAMES[job.kind]}…</b><p class="soft">This can take a minute.</p></section>`:`<section class="box nx"><h3>Get ${NAMES[job.kind]}</h3><p>1. The request is copied. Paste it into <a href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a> or ChatGPT.</p><p>2. Copy the whole reply and paste it here.</p><textarea id="reply" rows="3" aria-label="Paste the AI’s reply" placeholder="Paste the reply here"></textarea><div class="row"><button class="go" data-do="reply">Add it</button><button data-do="recopy">Copy request again</button><button data-do="nojob">Cancel</button></div></section>`;
+/* waiting for a reply: only Claude needs one, the app's own reader is instant */
+const jobBox=id=>!job||job.id!=id||!busy?'':`<section class="box nx"><b>AI is working on ${NAMES[job.kind]}…</b><p class="soft">This can take a minute.</p></section>`;
 async function explain(it){
  const p=`I'm studying and missed this question.\nQuestion: ${it.q}\nCorrect answer: ${it.a}\n${run.said?'I answered: '+run.said+'\n':''}Explain it simply in under 120 words, then give me one easy way to remember it. Plain text only.`;
- if(!sample)return copy(p,'Copied. Paste it into Claude or ChatGPT.');
- const w=$('#why');w.hidden=false;w.textContent='Thinking…';
+ const w=$('#why');w.hidden=false;
+ if(!sample){const n=S.docs[it.lec],r=n&&BRAIN.passage(indexOf({id:it.lec,...n}),it.q,it.a);w.innerHTML=r?`<b>In your lecture${r.p?', '+esc(r.p):''}</b><br>${esc(r.t)}`:'I couldn’t find this in your lecture’s text.';return}
+ w.textContent='Thinking…';
  try{const r=await sample(p,{onText:({text})=>w.textContent=text});w.textContent=r.text}catch{w.textContent='The explanation didn’t come through. Try again.'}}
 
 /* ---------- a practice run ---------- */
@@ -101,7 +113,7 @@ function mark(ok){
  run.i++;run.show=false;run.said='';run.pick=null;
  if(run.i>=run.items.length){for(const l of new Set(run.items.map(x=>x.lec)))if(S.docs[l]&&run.mode!='miss')edit(l,{done:{...S.docs[l].done,[run.mode]:Date.now()}})}
  keepRun();draw(true);el.scrollTop=0}
-const from=q=>q.st=='out'?'<p class="soft">From outside your lecture</p>':q.st=='no'?'<p class="soft">Not in your lecture</p>':q.a&&(q.p||q.st)?`<p class="soft">${q.p?'From '+esc(q.p):''}${q.st=='chk'?`${q.p?'. ':''}Couldn’t match this to the lecture’s wording, so double-check it.`:''}</p>`:'';
+const from=q=>q.st=='out'?'<p class="soft">From outside your lecture</p>':q.st=='no'?'<p class="soft">Not in your lecture</p>':q.a&&(q.p||q.st)?`<p class="soft">${q.p?'From '+esc(q.p):''}${q.st=='chk'?`${q.p?'. ':''}This is the closest match, so double-check it.`:''}</p>`:'';
 function runView(){
  if(!run)return home();
  const title=STEPS.find(s=>s[0]==run.mode)[1],bk=back(S.docs[run.from]?run.from:'','Save and leave');
@@ -110,7 +122,7 @@ function runView(){
  const it=run.items[run.i],mc=it.o&&run.mode=='test',left=run.items.length-run.i;
  return`<div class="row top">${bk}<b>${run.mode=='miss'?left+' left':`${run.i+1} of ${run.items.length}`}</b></div><section class="box"><p class="soft">${title}${S.docs[it.lec]?', '+esc(S.docs[it.lec].name):''}</p><p class="ask">${esc(it.q)}</p>`+
  (mc?`<div class="opts">${it.o.map((o,i)=>`<button data-do="pick" data-i="${i}"${run.show?' disabled':''} class="${run.show?o==it.a?'yes':i===run.pick?'no':'':''}">${esc(o)}${run.show&&o==it.a?' ✓':run.show&&i===run.pick?' ✗':''}</button>`).join('')}</div>`:run.mode=='cards'?'':run.show?(run.said?`<p><b>You said</b><br>${esc(run.said)}</p>`:''):`<label>Your answer, from memory<textarea id="said" rows="3" placeholder="Type your answer">${esc(run.said)}</textarea></label>`)+
- (run.show?`${mc?'':it.a?`<p class="ans"><b>Answer</b><br>${esc(it.a)}</p>${from(it)}`:'<p class="ans">No answer saved for this one. Mark it from what you know.</p>'}${it.w?`<p class="soft">${esc(it.w)}</p>`:''}<p id="why" hidden></p><div class="row">${mc?`<button class="go" data-do="${it.o[run.pick]==it.a?'got':'miss'}">Next</button>`:`<button class="go" data-do="got">Right</button><button class="go bad" data-do="miss">Wrong</button>`}<button data-do="why">${sample?'Explain this':'Copy for AI help'}</button></div>`
+ (run.show?`${mc?'':it.a?`<p class="ans"><b>Answer</b><br>${esc(it.a)}</p>${from(it)}`:'<p class="ans">No answer saved for this one. Mark it from what you know.</p>'}${it.w?`<p class="soft">${esc(it.w)}</p>`:''}<p id="why" hidden></p><div class="row">${mc?`<button class="go" data-do="${it.o[run.pick]==it.a?'got':'miss'}">Next</button>`:`<button class="go" data-do="got">Right</button><button class="go bad" data-do="miss">Wrong</button>`}<button data-do="why">${sample?'Explain this':'Show me in my lecture'}</button></div>`
  :mc?'':`<div class="row"><button class="go" data-do="show">${run.mode=='cards'?'Flip card':'Check my answer'}</button></div>`)+'</section>'}
 
 /* ---------- pages ---------- */
@@ -121,9 +133,9 @@ function home(){
  const by={},from=Date.now()-6048e5;list('a').forEach(a=>{if(a.min&&a.at>from)by[a.sub||'No class picked']=(by[a.sub||'No class picked']||0)+a.min});
  return`<h2>Study hub</h2><section class="box" id="now"></section>
  ${run&&run.i<run.items.length?`<section class="box row top"><b>You have ${low(STEPS.find(s=>s[0]==run.mode)[1])} in progress</b><a class="btn go" href="#hub/run">Keep going</a></section>`:''}
- ${job&&S.docs[job.id]?`<a class="line" href="#hub/${job.id}"><b>${busy?'AI is working':'Waiting for the AI’s reply'}</b><span>${esc(S.docs[job.id].name)}</span></a>`:''}
+ ${busy&&job&&S.docs[job.id]?`<a class="line" href="#hub/${job.id}"><b>AI is working</b><span>${esc(S.docs[job.id].name)}</span></a>`:''}
  ${todo.length?`<section><h3>Do next</h3>${todo.slice(0,3).map(x=>`<a class="line" href="#hub/${x.n.id}"><b>${x.s[1]}${x.s[0]=='miss'?` (${missed([x.n])})`:''}</b><span>${esc(x.c.name)}, ${esc(x.n.name)}</span></a>`).join('')}</section>`:''}
- <section><h3>Classes</h3>${cs.map(c=>{const ns=lecs(c.id),m=missed(ns);return`<a class="line" href="#hub/${c.id}"><b>${esc(c.name)}</b><span>${pl(ns.length,'lecture')}${m?', '+m+' missed':''}${exam(c)}</span></a>`}).join('')||'<p class="soft">Add a class to start. Then upload your lectures. Each one gets five steps: questions, active learning, flashcards, AI test, missed questions.</p>'}
+ <section><h3>Classes</h3>${cs.map(c=>{const ns=lecs(c.id),m=missed(ns);return`<a class="line" href="#hub/${c.id}"><b>${esc(c.name)}</b><span>${pl(ns.length,'lecture')}${m?', '+m+' missed':''}${exam(c)}</span></a>`}).join('')||'<p class="soft">Add a class to start. Then upload your lectures. Each one gets five steps: questions, active learning, flashcards, practice test, missed questions.</p>'}
  <form data-f="class" class="row add"><input type="text" id="cn" maxlength="40" placeholder="Class name" aria-label="Class name" autocomplete="off"><button class="go">Add class</button></form></section>
  ${oneBox()}
  <section><h3>This week</h3><div class="wide"><table><tr><th>Day<th>Studied<th>Breaks<th>Questions</tr>${wk.map(([n,x])=>`<tr><td>${n}<td>${x.s?dur(x.s):'–'}<td>${x.b?dur(x.b):'–'}<td>${x.q||'–'}</tr>`).join('')}</table></div>
@@ -131,15 +143,15 @@ function home(){
 const exam=c=>{if(!c.exam)return'';const[y,m,d]=c.exam.split('-'),n=Math.round((new Date(y,m-1,d)-new Date(new Date().toDateString()))/864e5);return n<0?'':n?`, exam in ${pl(n,'day')}`:', exam today'};
 const opt=(k,l)=>`<div class="chips c${l.length}">${l.map(([v,t])=>`<button data-do="tf" data-k="${k}" data-v="${v}" aria-pressed="${TF[k]==v}">${t}</button>`).join('')}</div>`;
 function testBox(id){const ns=scope(id),q=all(ns),st=q.filter(x=>x.s).length,ms=musts(ns).length-st;
- return opt('fmt',[['wr','Written'],['mc','Multiple choice'],['mix','Both']])+opt('num',[5,10,15,20].map(n=>[n,n+' questions']))+`<p class="soft">${st||ms?`Includes ${[st&&pl(st,'starred question'),ms&&ms+' you miss most'].filter(Boolean).join(' and ')}, plus new ones from AI.`:'AI writes these from your lecture. Star a question to make sure it’s on the test.'}</p><div class="row"><button class="go" data-do="test">Make my AI test</button></div>`}
+ return opt('fmt',[['wr','Written'],['mc','Multiple choice'],['mix','Both']])+opt('num',[5,10,15,20].map(n=>[n,n+' questions']))+`<p class="soft">${st||ms?`Includes ${[st&&pl(st,'starred question'),ms&&ms+' you miss most'].filter(Boolean).join(' and ')}, plus new ones from your lecture.`:'These are made from your lecture. Star a question to make sure it’s on the test.'}</p><div class="row"><button class="go" data-do="test">Make my practice test</button></div>`}
 const drop=(t,m)=>`<label class="btn up">${t}<input type="file" data-up="1"${m?' multiple':''} accept=".pdf,.pptx,.docx,.txt,.md,image/*,application/pdf"></label>`;
 /* the question list: star, mark missed, and the answer kept out of sight until asked for */
-const rows=n=>n.qs.map(q=>`<div class="qrow"><button class="star" data-do="star" data-q="${q.id}" aria-pressed="${!!q.s}" aria-label="Star this question">${q.s?'★':'☆'}</button><details><summary>${esc(q.q)}${q.by=='ai'?' <i class="tagx">AI</i>':''}${q.m?' <i class="tagx r4">Missed</i>':''}${q.st=='no'&&!q.a?' <i class="tagx">Not in lecture</i>':''}</summary><label>Answer<textarea rows="2" data-a="${q.id}" placeholder="No answer yet">${esc(q.a||'')}</textarea></label>${from(q)}<div class="row"><button data-do="flag" data-q="${q.id}">${q.m?'Clear missed':'Mark as missed'}</button><button data-do="delq" data-q="${q.id}">Delete</button></div></details></div>`).join('');
+const rows=n=>n.qs.map(q=>`<div class="qrow"><button class="star" data-do="star" data-q="${q.id}" aria-pressed="${!!q.s}" aria-label="Star this question">${q.s?'★':'☆'}</button><details><summary>${esc(q.q)}${q.by=='ai'?' <i class="tagx">Made for me</i>':''}${q.m?' <i class="tagx r4">Missed</i>':''}${q.st=='no'&&!q.a?' <i class="tagx">Not in lecture</i>':''}</summary><label>Answer<textarea rows="2" data-a="${q.id}" placeholder="No answer yet">${esc(q.a||'')}</textarea></label>${from(q)}<div class="row"><button data-do="flag" data-q="${q.id}">${q.m?'Clear missed':'Mark as missed'}</button><button data-do="delq" data-q="${q.id}">Delete</button></div></details></div>`).join('');
 function klass(id){const c=S.docs[id],ns=lecs(id),q=ns.reduce((s,n)=>s+n.qs.length,0),m=missed(ns);
  return`${back('','Study hub')}<h2>${esc(c.name)}</h2>${jobBox(id)}<label class="exam">Exam date<input type="date" id="exam" value="${esc(c.exam||'')}"></label>
  <section><h3>Lectures</h3><div class="row">${drop('Upload lectures',1)}</div><p class="soft">PDF, PowerPoint, Word or text. Each file becomes a lecture with the same name. Keep your own copy too.</p>${ns.map(n=>{const s=next(n);return`<a class="line" href="#hub/${n.id}"><b>${esc(n.name)}</b><span>${s?'Next: '+low(s[1]):'All five steps done'}${n.file?'':', no file'}${missed([n])?', '+missed([n])+' missed':''}</span></a>`}).join('')}
  <form data-f="lec" class="row add"><input type="text" id="ln" maxlength="60" placeholder="Or type a lecture name" aria-label="Lecture name" autocomplete="off"><button class="go">Add lecture</button></form></section>
- ${q?`<section class="box"><h3>Study the whole class</h3><p class="soft">${pl(q,'question')} across ${pl(ns.length,'lecture')}. Good for exam week.</p><div class="row"><button data-do="run" data-m="recall">Active learning</button><button data-do="run" data-m="cards">Flashcards</button>${q&&all(ns).some(x=>x.s)?'<button data-do="run" data-m="recall" data-s="1">Starred only</button>':''}${m?`<button data-do="run" data-m="miss">Missed questions (${m})</button>`:''}</div><details><summary>AI test on everything</summary>${testBox(id)}</details></section>`:''}
+ ${q?`<section class="box"><h3>Study the whole class</h3><p class="soft">${pl(q,'question')} across ${pl(ns.length,'lecture')}. Good for exam week.</p><div class="row"><button data-do="run" data-m="recall">Active learning</button><button data-do="run" data-m="cards">Flashcards</button>${q&&all(ns).some(x=>x.s)?'<button data-do="run" data-m="recall" data-s="1">Starred only</button>':''}${m?`<button data-do="run" data-m="miss">Missed questions (${m})</button>`:''}</div><details><summary>Practice test on everything</summary>${testBox(id)}</details></section>`:''}
  ${oneBox()}
  <button data-do="del">Delete class</button>`}
 /* The app is only a workspace. A lecture counts as unsaved when what a copy would hold has changed since the last one */
@@ -149,19 +161,19 @@ const oneBox=()=>{const id=page(),l=group(id),u=l.filter(unsaved).length;return 
 const writeBox=n=>`<form data-f="q"><label>Paste all your questions, one on each line<textarea id="qq" rows="6" placeholder="What does the SA node do?&#10;How many chambers does the heart have?"></textarea></label><div class="row"><button class="go">Add questions</button></div></form>`;
 function status(n){const a=n.qs.filter(q=>q.a).length,no=unknown(n).length,op=n.qs.filter(q=>!q.a&&q.st!='no').length;return n.qs.length?`${pl(n.qs.length,'question')}: ${a} with answers${op?', '+op+' waiting':''}${no?', '+no+' not in your lecture':''}`:'No questions yet'}
 function aiBox(n){const op=n.qs.filter(q=>!q.a&&q.st!='no').length,no=unknown(n).length,own=n.qs.some(q=>q.by=='ai');
- return`<p><b>${status(n)}</b></p><div class="row">${op?`<button class="go" data-do="ans" data-n="${own?0:10}">Get answers from my lecture</button>`:''}<button${op||!n.file&&!n.notes?'':' class="go"'} data-do="ans" data-n="10" data-only="1">Write 10 AI questions</button></div>${op&&!own?'<p class="soft">AI answers yours using only the lecture, and adds 10 questions of its own.</p>':''}${no?`<div class="warn"><p><b>${pl(no,'answer')} ${no==1?'isn’t':'aren’t'} in this lecture.</b> AI won’t look anywhere else unless you say so. You can also type the answer yourself.</p><button data-do="out">Yes, look outside the lecture</button></div>`:''}`}
+ return`<p><b>${status(n)}</b></p><div class="row">${op?`<button class="go" data-do="ans" data-n="${own?0:10}">Get answers from my lecture</button>`:''}<button${op||!n.file&&!n.notes?'':' class="go"'} data-do="ans" data-n="10" data-only="1">Write 10 questions for me</button></div>${op&&!own?'<p class="soft">Answers come only from this lecture, and 10 new questions are added.</p>':''}${no?`<div class="warn"><p><b>${pl(no,'answer')} ${no==1?'isn’t':'aren’t'} in this lecture.</b> The app won’t look anywhere else unless you say so. You can also type the answer yourself.</p>${sample?'<button data-do="out">Yes, look outside the lecture</button>':`<p>Search the web for:</p>${unknown(n).slice(0,5).map(q=>`<a class="line" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(q.q)}">${esc(q.q)}</a>`).join('')}`}</div>`:''}`}
 function lecture(id){const n={id,...S.docs[id]},c=S.docs[n.c],m=missed([n]),nx=next(n)?.[0],f=LF.now(id),st=n.qs.some(q=>q.s);
  const step=(i,body,st)=>{const[k,t]=STEPS[i];return`<section class="box step${nx==k?' nx':''}"><h3><i>${did(n,k)?'✓':i+1}</i>${t}</h3>${st?`<p class="soft">${st}</p>`:''}${body}</section>`},when=k=>n.done?.[k]?'Last done '+new Date(n.done[k]).toLocaleDateString([],{month:'short',day:'numeric'})+'.':'';
  const url=/^https:\/\//.test(n.link||'')?n.link:'';
  return`${back(n.c,c?.name||'Class')}<h2>${esc(n.name)}</h2><button id="tourl">Show me around</button>${jobBox(id)}`+
- step(0,`<div class="row">${f||n.notes?`<a class="btn go" href="#hub/${id}/see">Open lecture and write</a>`:''}${drop(n.file?'Replace file':'Upload lecture')}</div>${n.file&&!f?`<p class="warn">The file “${esc(n.file.name)}” isn’t on this device. Upload it here to read it and use AI. Your questions are safe.</p>`:n.file?`<p class="soft">${esc(n.file.name)}${n.file.n>1?', '+n.file.n+' '+(n.file.unit||'page').toLowerCase()+'s':''}${n.file.scan?'. This file is pictures of text, so AI can’t read it. Paste the text into your notes below.':''}</p>`:''}
+ step(0,`<div class="row">${f||n.notes?`<a class="btn go" href="#hub/${id}/see">Open lecture and write</a>`:''}${drop(n.file?'Replace file':'Upload lecture')}</div>${n.file&&!f?`<p class="warn">The file “${esc(n.file.name)}” isn’t on this device. Upload it here to read it and get answers. Your questions are safe.</p>`:n.file?`<p class="soft">${esc(n.file.name)}${n.file.n>1?', '+n.file.n+' '+(n.file.unit||'page').toLowerCase()+'s':''}${n.file.scan?'. This file is pictures of text, so the app can’t read it. Paste the text into your notes below.':''}</p>`:''}
  ${writeBox(n)}${aiBox(n)}
- ${n.qs.length?`<details><summary>See my questions</summary><p class="soft">Tap a star to put a question on your AI test. Tap a question for its answer.</p>${rows(n)}</details>`:''}
- <details><summary>My notes and lecture name</summary><label>Name<input type="text" id="rn" maxlength="80" value="${esc(n.name)}"></label><label>Notes<textarea id="notes" rows="6" maxlength="40000" placeholder="Anything extra. AI can use this too.">${esc(n.notes||'')}</textarea></label></details>`)+
+ ${n.qs.length?`<details><summary>See my questions</summary><p class="soft">Tap a star to put a question on your practice test. Tap a question for its answer.</p>${rows(n)}</details>`:''}
+ <details><summary>My notes and lecture name</summary><label>Name<input type="text" id="rn" maxlength="80" value="${esc(n.name)}"></label><label>Notes<textarea id="notes" rows="6" maxlength="40000" placeholder="Anything extra. Answers and tests use this too.">${esc(n.notes||'')}</textarea></label></details>`)+
  step(1,`<div class="row"><button class="go" data-do="run" data-m="recall">Test myself</button>${st?'<button data-do="run" data-m="recall" data-s="1">Starred only</button>':''}</div>`,when('recall')||'Type your answer, check it, then mark it right or wrong.')+
  step(2,`<div class="row"><button class="go" data-do="run" data-m="cards">Flip cards here</button>${st?'<button data-do="run" data-m="cards" data-s="1">Starred only</button>':''}${url?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Open my Quizlet</a><button data-do="didcards">I did my Quizlet</button>`:''}</div>
  <details><summary>${url?'Update my Quizlet':'Put these on Quizlet'}</summary><p>1. Tap this. Your cards are copied and Quizlet opens.</p><a class="btn go" data-do="exp" href="https://quizlet.com/create-set" target="_blank" rel="noopener">Copy cards and open Quizlet</a><p>2. In Quizlet, tap Import, paste, and save the set.</p><label>3. Paste the set’s link here<input type="text" id="link" inputmode="url" value="${esc(n.link||'')}" placeholder="https://quizlet.com/…"></label><p class="soft">Quizlet doesn’t tell other apps which cards you miss. Flip them here and it’s tracked for you, or mark missed ones under “See my questions”.</p></details>
- <details><summary>Bring in a Quizlet set</summary><label>On the Quizlet website, open the set, choose Export, copy the text and paste it here<textarea id="imp" rows="3"></textarea></label><div class="row"><button data-do="imp">Add these cards</button></div></details>`,when('cards')||'Every question is already a flashcard. The ones you miss most go on your AI test.')+
+ <details><summary>Bring in a Quizlet set</summary><label>On the Quizlet website, open the set, choose Export, copy the text and paste it here<textarea id="imp" rows="3"></textarea></label><div class="row"><button data-do="imp">Add these cards</button></div></details>`,when('cards')||'Every question is already a flashcard. The ones you miss most go on your practice test.')+
  step(3,testBox(id),when('test'))+
  step(4,m?`<div class="row"><button class="go" data-do="run" data-m="miss">Review ${pl(m,'missed question')}</button></div>`:'',m?'They come back until you get each one right.':'Nothing missed right now. Questions you miss in any step show up here.')+
  oneBox()+`<button data-do="del">Delete lecture</button>`}
@@ -174,7 +186,7 @@ const rebar=()=>{const t=$('.tools');if(t)t.outerHTML=bar(page());$('#paper')?.c
 const see=id=>{const n={id,...S.docs[id]};return`<div class="row top">${back(id,'Done')}<h2>${esc(n.name)}</h2></div>${jobBox(id)}<div class="split"><div class="side">${bar(id)}<div id="paper" tabindex="0" aria-label="Lecture"></div></div><section class="box">${writeBox(n)}${aiBox(n)}${n.qs.length?rows(n):''}</section></div>`};
 /* everything for a lecture or a class, for the PDF and the text copy */
 function sheet(id){const ns=scope(id),L=[];for(const n of ns){if(ns.length>1)L.push(['h',n.name]);
-  for(const[t,l]of[['My questions',n.qs.filter(q=>q.by!='ai')],['AI questions',n.qs.filter(q=>q.by=='ai')]])if(l.length){L.push(['h',t]);l.forEach((q,i)=>{L.push(['q',`${i+1}. ${q.q}${q.s?' ★':''}`],['a',q.a||'No answer yet']);const w=[q.st=='out'?'From outside the lecture':q.st=='no'?'Not in the lecture':q.p?'From '+q.p:'',q.st=='chk'?'double-check this one':'',q.m?'missed':''].filter(Boolean).join(', ');if(w)L.push(['n',w]);L.push(['gap'])})}
+  for(const[t,l]of[['My questions',n.qs.filter(q=>q.by!='ai')],['Questions made for me',n.qs.filter(q=>q.by=='ai')]])if(l.length){L.push(['h',t]);l.forEach((q,i)=>{L.push(['q',`${i+1}. ${q.q}${q.s?' ★':''}`],['a',q.a||'No answer yet']);const w=[q.st=='out'?'From outside the lecture':q.st=='no'?'Not in the lecture':q.p?'From '+q.p:'',q.st=='chk'?'double-check this one':'',q.m?'missed':''].filter(Boolean).join(', ');if(w)L.push(['n',w]);L.push(['gap'])})}
   if(n.notes)L.push(['h','Notes'],['a',n.notes],['gap'])}return L}
 const titleOf=id=>S.docs[id].name,subOf=id=>(id[0]=='n'?(S.docs[S.docs[id].c]?.name||'')+', ':'')+new Date().toLocaleDateString([],{year:'numeric',month:'long',day:'numeric'});
 /* split pasted text into questions; numbered lists may run over several lines */
@@ -186,7 +198,7 @@ async function upload(files){
   let id=p;const name=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim().slice(0,80);
   if(many){const x=lecs(p).find(n=>n.name==name);id=x?x.id:'n'+(Date.now()+i)}
   try{if(S.docs[id]?.file&&S.docs[id].file.name!=f.name)await LF.dropInk(id);const r=await LF.put(id,f),file={name:f.name,n:r.pages.length,unit:r.unit,scan:LF.words(r)<40*r.pages.length&&LF.words(r)<2000&&r.kind!='text'?1:0};
-   if(S.docs[id])edit(id,{file});else put(id,{t:'n',c:p,name,at:Date.now()+i,qs:[],notes:'',done:{},file});last=r.kept?(file.scan?f.name+' is pictures, so AI can’t read its words.':pl(files.length,'lecture')+' ready.'):'It works for now, but this device couldn’t save the file.'}
+   if(S.docs[id])edit(id,{file});else put(id,{t:'n',c:p,name,at:Date.now()+i,qs:[],notes:'',done:{},file});last=r.kept?(file.scan?f.name+' is pictures, so the app can’t read its words.':pl(files.length,'lecture')+' ready.'):'It works for now, but this device couldn’t save the file.'}
   catch(e){bad++;last=e.message=='offline'?'Connect to the internet to open PDFs the first time.':/^(ppt|doc|key|pages)$/i.test(f.name.split('.').pop())?`${f.name} is an older format. Save it as a PDF and upload that.`:`Couldn’t open ${f.name}. Try saving it as a PDF.`}}
  draw(true);say(last)}
 
@@ -214,7 +226,6 @@ const DO={
  study(){X.start(+$('#ml').value,$('#wh').value);now()},
  run(b){begin(page(),b.dataset.m,null,b.dataset.s)},tf(b){const k=b.dataset.k,v=b.dataset.v;TF[k]=k=='num'?+v:v;ready=null;X.keep();draw(true)},
  test(){start('test',page())},ans(b){start('ans',page(),+b.dataset.n)},out(){start('out',page())},
- reply(){if(!take(job,parse($('#reply').value)))say('That didn’t look like the AI’s reply. Copy all of it and try again.')},recopy(){copy(prompt(job),'Copied. Paste it into Claude or ChatGPT.')},nojob(){keepJob(null);draw(true)},
  star(b){flip(b,q=>({s:q.s?0:1}))},flag(b){flip(b,q=>q.m?{m:0,cm:0}:{m:1,cm:(q.cm||0)+1})},
  async save(){const id=page();if(ready?.id!=id){say('Making your copy…');
    /* one sheet for a lecture or class; from the hub's first page, one for each class */
