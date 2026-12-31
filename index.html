@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Hatch farm</title>
-<meta name="claude:search" content="A cozy 3D study timer game. Set a focus timer in a study room, and when it ends an egg hatches into an animal that roams a farm you can walk around. Longer sessions give better odds of rare animals, study minutes buy farm buildings, study rooms and furniture, and a chime says when a break is over. Pink, bow-trimmed cartoon style with 38 animals to collect. Similar to Forest or a pomodoro pet game.">
+<meta name="claude:search" content="A cozy 3D study timer game. Set a focus timer in a study room, and when it ends an egg hatches into an animal that roams a farm you can walk around. Longer sessions give better odds of rare animals, study minutes buy farm buildings, study rooms and furniture, and breaks of 1 to 60 minutes end with an alert that locks the farm until the next session. Pink, bow-trimmed cartoon style with 38 animals to collect. Similar to Forest or a pomodoro pet game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hatch farm"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Nunito:wght@500;700;900&display=swap">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications"]}</script>
@@ -102,7 +102,8 @@ nav a[aria-current],.chips [aria-pressed=true]{background:var(--red);color:#fff}
 input[type=text],select{border-radius:22px;background:light-dark(#fff,#2c1225)}
 .bar,.prog{height:18px;border-radius:12px;border:3px solid var(--rim)}.prog i{border-radius:12px;background:linear-gradient(90deg,#ff9cc0,var(--red))}
 #joy{background:rgba(244,120,168,.45)}#joy i{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='%23f279a6'%3E%3Cellipse cx='20' cy='26' rx='9' ry='7.500'/%3E%3Cellipse cx='8' cy='18' rx='4' ry='5'/%3E%3Cellipse cx='32' cy='18' rx='4' ry='5'/%3E%3Cellipse cx='15' cy='10' rx='4' ry='5.500'/%3E%3Cellipse cx='25' cy='10' rx='4' ry='5.500'/%3E%3C/g%3E%3C/svg%3E") center/34px no-repeat}
-#say{border-radius:999px;background:#52203f;color:#fff}
+nav a[aria-disabled]{opacity:.45}
+#say{border-radius:26px;background:#52203f;color:#fff}
 @media(max-width:760px){header{gap:6px}nav a{padding:7px 9px;gap:4px}#mute{min-height:52px;padding:6px 13px}#mute span{display:none}#panel{border-radius:34px 34px 0 0;border-bottom:0;padding-top:10px}#panel::before{width:62px;height:35px;margin:0 auto -6px}}
 @media(max-width:430px){nav a svg{display:none}}
 </style>
@@ -117,7 +118,7 @@ input[type=text],select{border-radius:22px;background:light-dark(#fff,#2c1225)}
 <div id="book" hidden></div>
 <p id="no3d" hidden>This device can't show the 3D farm, but the timer and your animals still work.</p>
 <dialog id="info" aria-label="Animal details"></dialog>
-<dialog id="over" aria-labelledby="oh"><h2 id="oh">Break’s over</h2><p>Your desk is ready and there’s a new egg waiting.</p><div class="row"><button class="go" id="back">Back to studying</button><button id="more">5 more minutes</button></div></dialog>
+<dialog id="over" aria-labelledby="oh"><h2 id="oh">Break’s over</h2><p>Time to go back to work. The farm is locked until your next study session is done.</p><div class="row"><button class="go" id="back">Back to studying</button></div></dialog>
 <div id="say" role="status" hidden></div>
 <script src="three.min.js"></script>
 <script src="models.js"></script>
