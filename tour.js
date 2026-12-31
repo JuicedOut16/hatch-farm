@@ -8,7 +8,7 @@ const TOURS={
  {n:3,go:'study',at:'#start',t:'Keep your session going',d:'Finish a timer, then start another within 40 minutes. Your minutes add up toward rarer eggs. Ending a session or stopping early sets them back to zero.'},
  {n:4,go:'study',at:'#start',t:'Games on your breaks',d:'Finish a timer and take a break, then tap Break games on the farm. Longer breaks open more games. They close when the break ends.'},
  {n:1,go:'study',at:'#snd',t:'Choose your music',d:'It plays while you study and while you walk around.'},
- {n:1,go:'study',at:'#hues',t:'Change the app color',d:'Pink, red, blue, green or black.'},
+ {n:6,go:'study',at:'#hues',t:'Change the app color',d:'Pink, red, blue, green or black. Each color has its own icon.'},
  {n:1,go:'study',at:'#mute',t:'Sound on or off',d:'Off means no music and no chime.'},
  {n:5,go:'study',at:'#bku',t:'Back up your farm',d:'Your farm lives on this device. Save a backup file now and then, so you can get it back or move it to a new iPad.'},
  {n:1,go:'farm',at:'#joy',t:'Walk around your farm',d:'Push the stick to walk and drag anywhere to look around. Walk up to an animal to pet it.'},
