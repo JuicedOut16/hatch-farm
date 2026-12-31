@@ -14,9 +14,11 @@ const ready=p=>{if(p.t=='k'){const[a,b]=[p.a,p.b],d=[b[0]-a[0],b[1]-a[1],b[2]-a[
   p.f=(x,y,z)=>{x-=p.x;y-=p.y;z-=p.z;const u=(m[0]*x+m[4]*y+m[8]*z)/p.sx,v=(m[1]*x+m[5]*y+m[9]*z)/p.sy,w=(m[2]*x+m[6]*y+m[10]*z)/p.sz;if(n>2){const g=(Math.abs(u)**n+Math.abs(v)**n+Math.abs(w)**n)**(1/n);return(g-1)*Math.min(p.sx,p.sy,p.sz)}const q=Math.sqrt(u*u+v*v+w*w),g=Math.hypot(u/p.sx,v/p.sy,w/p.sz);return g<1e-6?-R:q*(q-1)/g}}
  return p};
 const melt=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k/4};
-HF.sculpt=({skin,paint=[],stick=[],top=[]},CELL=.021)=>{
- skin=skin.flat(3).map(ready);paint=paint.flat(3).map(ready);const lo=[0,1,2].map(i=>Math.min(...skin.map(p=>p.lo[i]))-.09),n=lo.map((v,i)=>Math.ceil((Math.max(...skin.map(p=>p.hi[i]))+.09-v)/CELL)+1),X=n[0],XY=n[0]*n[1],N=XY*n[2],F=new Float32Array(N).fill(9);
+HF.sculpt=({skin,paint=[],stick=[],top=[],cut=[]},CELL=.021)=>{
+ skin=skin.flat(3).map(ready);cut=cut.flat(3).map(ready);paint=paint.flat(3).map(ready);const lo=[0,1,2].map(i=>Math.min(...skin.map(p=>p.lo[i]))-.09),n=lo.map((v,i)=>Math.ceil((Math.max(...skin.map(p=>p.hi[i]))+.09-v)/CELL)+1),X=n[0],XY=n[0]*n[1],N=XY*n[2],F=new Float32Array(N).fill(9);
  for(const p of skin){const g=p.k+.03,s=lo.map((v,i)=>Math.max(0,Math.floor((p.lo[i]-g-v)/CELL))),e=lo.map((v,i)=>Math.min(n[i]-1,Math.ceil((p.hi[i]+g-v)/CELL)));for(let c=s[2];c<=e[2];c++)for(let b=s[1];b<=e[1];b++)for(let a=s[0],i=a+b*X+c*XY;a<=e[0];a++,i++)F[i]=melt(F[i],p.f(lo[0]+a*CELL,lo[1]+b*CELL,lo[2]+c*CELL),p.k)}
+ /* carve openings: necks, hems, open fronts */
+ for(const p of cut){const s=lo.map((v,i)=>Math.max(0,Math.floor((p.lo[i]-.03-v)/CELL))),e=lo.map((v,i)=>Math.min(n[i]-1,Math.ceil((p.hi[i]+.03-v)/CELL)));for(let c=s[2];c<=e[2];c++)for(let b=s[1];b<=e[1];b++)for(let a=s[0],i=a+b*X+c*XY;a<=e[0];a++,i++){const v=-p.f(lo[0]+a*CELL,lo[1]+b*CELL,lo[2]+c*CELL);if(v>F[i])F[i]=v}}
  const val=(x,y,z)=>{const p=[x,y,z].map((v,i)=>Math.max(0,Math.min(n[i]-1.001,(v-lo[i])/CELL))),q=p.map(Math.floor),f=p.map((v,i)=>v-q[i]),b=q[0]+q[1]*X+q[2]*XY,l=i=>F[i]+(F[i+1]-F[i])*f[0],m=i=>l(i)+(l(i+X)-l(i))*f[1];return m(b)+(m(b+XY)-m(b))*f[2]};
  const slope=(x,y,z,h=CELL)=>{const g=[val(x+h,y,z)-val(x-h,y,z),val(x,y+h,z)-val(x,y-h,z),val(x,y,z+h)-val(x,y,z-h)],l=Math.hypot(...g)||1;return g.map(v=>v/l)};
  const hit=(f,d)=>{const l=Math.hypot(...d);d=d.map(v=>v/l);let t=0;for(let i=0;i<200&&val(...f.map((v,k)=>v+d[k]*t))<0;i++)t+=.005;for(let i=0;i<5;i++)t-=val(...f.map((v,k)=>v+d[k]*t));return f.map((v,k)=>v+d[k]*t)};
@@ -29,7 +31,7 @@ HF.sculpt=({skin,paint=[],stick=[],top=[]},CELL=.021)=>{
   /* soft shadow where parts meet, so the form reads */
   let q=0;for(const h of[.04,.09])q+=Math.max(0,1-val(...p.map((v,i)=>v+g[i]*h))/h)*.5;const k=1-.42*Math.min(1,q)+.05*g[1];col.push(r*k,e*k*(1-.03*q),b*k*(1-.02*q))}
  const extra=[...top.flat(3).length&&Array.isArray(top[0])?top:[]];const Z=new T.Vector3(0,0,1),eu=new T.Euler,qt=new T.Quaternion,q2=new T.Quaternion;
- for(const o of stick.flat(3)){if(o.t=='d'){const p=hit(o.f,o.d),g=slope(...p,.03),out=o.o.out||0;qt.setFromUnitVectors(Z,new T.Vector3(...g));q2.setFromAxisAngle(Z,o.o.rz||0);eu.setFromQuaternion(qt.multiply(q2));extra.push(['s',o.c,p[0]+g[0]*out,p[1]+g[1]*out,p[2]+g[2]*out,o.w,o.h,o.z,eu.x,eu.y,eu.z])}
+ for(const o of stick.flat(3)){if(o.t=='d'){const p=hit(o.f,o.d),g=slope(...p,.03),out=o.o.out||0;qt.setFromUnitVectors(Z,new T.Vector3(...g));q2.setFromAxisAngle(Z,o.o.rz||0);eu.setFromQuaternion(qt.multiply(q2));extra.push([o.o.shape||'s',o.c,p[0]+g[0]*out,p[1]+g[1]*out,p[2]+g[2]*out,o.w,o.h,o.z,eu.x,eu.y,eu.z])}
   else{const l=o.ds.map(d=>hit(o.f,d));for(let i=0;i<l.length;i++){extra.push(['d',o.c,...l[i],o.r,o.r,o.r,0,0,0]);if(i){const a=l[i-1],b=l[i],d=[0,1,2].map(k=>b[k]-a[k]),h=Math.hypot(...d);qt.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...d.map(v=>v/h)));eu.setFromQuaternion(qt);extra.push(['v',o.c,...[0,1,2].map(k=>(a[k]+b[k])/2),o.r,h/2,o.r,eu.x,eu.y,eu.z])}}}}
  const t=HF.geom(extra),off=V.length,add=(k,a)=>{for(const v of t.attributes[k].array)a.push(v)};add('position',pos);add('normal',nor);add('color',col);for(const i of t.index.array)idx.push(i+off);
  const o=new T.BufferGeometry;for(const[k,a]of[['position',pos],['normal',nor],['color',col]])o.setAttribute(k,new T.Float32BufferAttribute(a,3));o.setIndex(idx);return o};
