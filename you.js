@@ -3,13 +3,15 @@ const LOOK={
  body:{n:'Gender',o:{girl:'Girl',boy:'Boy',nb:'Neither'}},
  skin:{n:'Skin',c:{s1:'#ffe3cb',s2:'#ffd9ba',s3:'#f0bf95',s4:'#dba375',s5:'#bd8053',s6:'#96603c',s7:'#6f4329',s8:'#4c2d1d'}},
  eye:{n:'Eyes',c:{brown:'#8a5429',dark:'#4a2c1a',hazel:'#a07a35',green:'#4f8f4a',blue:'#3f86cf',gray:'#7d8c99',violet:'#8a5fd0'}},
- cut:{n:'Hair style',o:{long:'Long',mid:'Shoulder',short:'Short',pony:'Ponytail',pig:'Pigtails',bun:'Bun'}},
+ cut:{n:'Hair style',o:{long:'Long',mid:'Shoulder',short:'Short',pony:'Ponytail',pig:'Pigtails',bun:'Bun',messy:'Messy',part:'Side part',quiff:'Quiff',curtain:'Curtains',spiky:'Spiky',buzz:'Buzz cut',afro:'Afro'}},
  tex:{n:'Hair type',o:{straight:'Straight',wavy:'Wavy',curly:'Curly'}},
  hair:{n:'Hair color',c:{brown:'#6a3f24',dark:'#3b2418',black:'#211c22',auburn:'#8a3b22',ginger:'#c9682c',blonde:'#e3b766',platinum:'#efe2c6',gray:'#a7a9b2'}},
  dyeAt:{n:'Hair dye',o:{none:'None',front:'Front pieces',tips:'Tips',streaks:'Streaks',under:'Underneath',all:'All over'}},
  dye:{n:'Dye color',c:{purple:'#a45ce0',lilac:'#cba6f5',pink:'#ff7fb4',red:'#dc3340',orange:'#ff8f3a',yellow:'#ffd84a',green:'#4fbf6a',teal:'#25b3ad',blue:'#3f86f0',white:'#fdfbff'}},
  ears:{n:'Ear piercings',o:{none:'None',paw:'Paw prints',bone:'Bones',cat:'Cats',fish:'Fish',shot:'Vet syringes',hoop:'Hoops'}},
  face:{n:'Face piercings',many:1,o:{nose:'Nose stud',ring:'Nose ring',brow:'Eyebrow',lip:'Lip'}},
+ beard:{n:'Beard',o:{none:'None',stubble:'Stubble',goatee:'Goatee',short:'Short beard',full:'Full beard'}},
+ stache:{n:'Mustache',o:{none:'None',classic:'Classic',thin:'Thin',curled:'Curled'}},
  tatL:{n:'Left arm tattoo'},tatR:{n:'Right arm tattoo'},
  wear:{n:'Top',o:{tee:'T-shirt',polo:'Polo',shirt:'Button shirt',flannel:'Flannel',jersey:'Jersey',hoodie:'Hoodie',sweater:'Sweater',cardigan:'Cardigan',jacket:'Jean jacket',overalls:'Overalls',dress:'Dress',scrubs:'Scrubs',coat:'Vet coat'}},
  pants:{n:'Bottoms',o:{jeans:'Jeans',cargo:'Cargo pants',shorts:'Shorts',slim:'Leggings',skirt:'Skirt'}},
@@ -20,8 +22,13 @@ const LOOK={
  shoe:{n:'Shoes',o:{sneaker:'Sneakers',boot:'Farm boots',clog:'Clogs'}},
  add:{n:'Extras',many:1,o:{steth:'Stethoscope',glasses:'Glasses',badge:'Paw badge',cats:'Cat ears',bow:'Hair bow'}}};
 LOOK.tatL.o=LOOK.tatR.o={none:'None',paws:'Paw prints',beat:'Paw heartbeat',vet:'Vet symbol',cat:'Cat',dog:'Dog',horse:'Horseshoe',snake:'Snake',bones:'Bones',butter:'Butterfly',gecko:'Gecko'};
+/* what is listed first for each gender. Everything stays open to everyone, further down */
+const FIRST={girl:{cut:['long','mid','pony','pig','bun','short','afro'],wear:['coat','scrubs','dress','cardigan','sweater','overalls','tee','hoodie','jacket'],pants:['jeans','skirt','slim','shorts'],hat:['none','beanie'],add:['steth','badge','bow','cats','glasses'],ears:['none','paw','cat','fish','bone','hoop']},
+ boy:{cut:['messy','part','quiff','curtain','spiky','buzz','afro'],wear:['coat','scrubs','tee','polo','shirt','flannel','jersey','hoodie','jacket'],pants:['jeans','cargo','shorts'],hat:['none','cap','beanie'],add:['steth','badge','glasses'],ears:['none','hoop','bone','shot']}};
+/* a starting point for each gender; switching back brings the earlier look back */
+const START={girl:{cut:'long',dyeAt:'front',ears:'paw',beard:'none',stache:'none',wear:'coat',pants:'jeans',hat:'none',add:['steth','badge']},boy:{cut:'messy',dyeAt:'none',ears:'none',beard:'none',stache:'none',wear:'coat',pants:'jeans',hat:'none',add:['steth','badge']}};
 /* brown hair with even purple on both sides at the front */
-const LOOK0={body:'girl',skin:'s2',eye:'brown',cut:'long',tex:'straight',hair:'brown',dyeAt:'front',dye:'purple',ears:'paw',face:[],tatL:'none',tatR:'none',wear:'coat',scrub:'teal',pants:'jeans',hat:'none',low:'denim',print:'none',shoe:'sneaker',add:['steth','badge']};
+const LOOK0={body:'girl',skin:'s2',eye:'brown',cut:'long',tex:'straight',hair:'brown',dyeAt:'front',dye:'purple',ears:'paw',face:[],beard:'none',stache:'none',tatL:'none',tatR:'none',wear:'coat',scrub:'teal',pants:'jeans',hat:'none',low:'denim',print:'none',shoe:'sneaker',add:['steth','badge']};
 {
 const T=window.THREE,{K,E,P,D,L,M}=HF.kit;
 const val=(l,k)=>LOOK[k].c[l[k]]||Object.values(LOOK[k].c)[0];
@@ -29,23 +36,30 @@ const shade=(c,k)=>'#'+new T.Color(c).multiplyScalar(k).getHexString();
 /* one lock of hair from a to b: straight, wavy or curly */
 const lock=(c,a,b,tex,k=.022,ph=0,fx=1)=>{if(tex=='straight')return[K(c,a,b,k,fx)];const n=tex=='wavy'?6:8,am=tex=='wavy'?.022:.03,o=[],at=i=>{const t=i/n,w=t*(tex=='wavy'?9:15)+ph,g=Math.min(1,t*3);return[a[0]+(b[0]-a[0])*t+Math.sin(w)*am*g,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t+Math.cos(w)*am*g,(a[3]+(b[3]-a[3])*t*(tex=='curly'?.55:.9))*(tex=='curly'?1.06:1)]};for(let i=0;i<n;i++)o.push(K(c,at(i),at(i+1),k,fx));return o};
 function hair(l){
- const c=val(l,'hair'),d=val(l,'dye'),at=l.dyeAt,x=l.tex,all=at=='all',base=all?d:c,front=at=='front'?d:base,st=i=>at=='streaks'&&i%2?d:base,low=at=='under'?d:base,boy=l.body=='boy',cut=l.cut,s=[],p=[];
+ const c=val(l,'hair'),d=val(l,'dye'),at=l.dyeAt,x=l.tex,all=at=='all',base=all?d:c,front=at=='front'?d:base,st=i=>at=='streaks'&&i%2?d:base,low=at=='under'?d:base,boy=l.body=='boy',cut=boy&&l.cut=='short'?'messy':l.cut,man=/messy|part|quiff|curtain|spiky|buzz|afro/.test(cut),s=[],p=[];
  /* cap: sits back on the skull so the hairline shows */
- s.push(E(base,0,1.17,-.045,.25,.232,.222,{k:.03}),E(base,0,1.06,-.12,.225,.2,.145,{k:.05}));
- if(x!='straight')for(let i=0;i<(x=='curly'?46:22);i++){const t=i*2.4,y=1-i/(x=='curly'?46:22)*1.25,q=Math.sqrt(1-y*y),z=Math.cos(t)*q;if(z>.45&&y<.55)continue;const r=x=='curly'?.052:.04;s.push(E(st(i),Math.sin(t)*q*.225,1.165+y*.21,-.045+z*.2,r,r,r,{k:.018}))}
+ if(cut=='buzz')s.push(E(base,0,1.187,-.022,.235,.204,.219,{k:.03}),E(base,0,1.08,-.1,.215,.15,.135,{k:.05}));else s.push(E(base,0,1.17,-.045,.25,.232,.222,{k:.03}),man?E(base,0,1.08,-.115,.22,.17,.135,{k:.05}):E(base,0,1.06,-.12,.225,.2,.145,{k:.05}));
+ if(man)s.push(M(K(base,[.226,1.2,.045,.026],[.23,1.085,.04,.014],.02)));
+ if(x!='straight'&&cut!='buzz'&&cut!='afro')for(let i=0;i<(x=='curly'?46:22);i++){const t=i*2.4,y=1-i/(x=='curly'?46:22)*1.25,q=Math.sqrt(1-y*y),z=Math.cos(t)*q;if(z>.45&&y<.55)continue;const r=x=='curly'?.052:.04;s.push(E(st(i),Math.sin(t)*q*.225,1.165+y*.21,-.045+z*.2,r,r,r,{k:.018}))}
  /* parted fringe sweeping both ways, the same on each side */
- const len={long:.7,mid:.9,short:boy?1.17:1.03,pony:.98,pig:1.0,bun:1.0}[cut];
- s.push(M(K(base,[.0,1.385,.02,.045],[.13,1.345,.075,.05],.03),K(base,[.13,1.345,.075,.05],[.235,1.2,.05,.036],.03),K(front,[.02,1.372,.085,.022],[.125,1.318,.158,.034],.014),K(front,[.125,1.318,.158,.034],[.213,1.2,.128,.031],.014)));
- if(cut=='short'&&boy)s.push(K(front,[-.12,1.35,.1,.05],[.13,1.36,.15,.055],.03),K(front,[-.15,1.31,.1,.045],[-.02,1.335,.185,.04],.03),K(front,[.03,1.33,.16,.045],[.16,1.31,.15,.035],.03));
- s.push(M(lock(front,[.213,1.2,.128,.031],[.214,len,.112,.015],len<1.1?x:'straight',.02)));
+ const len={long:.7,mid:.9,short:1.03,pony:.98,pig:1.0,bun:1.0}[cut]||2;
+ if(!man)s.push(M(K(base,[.0,1.385,.02,.045],[.13,1.345,.075,.05],.03),K(base,[.13,1.345,.075,.05],[.235,1.2,.05,.036],.03),K(front,[.02,1.372,.085,.022],[.125,1.318,.158,.034],.014),K(front,[.125,1.318,.158,.034],[.213,1.2,.128,.031],.014)));
+ const F=front,U=i=>st(i);
+ if(cut=='messy')s.push(K(F,[-.12,1.35,.1,.05],[.13,1.36,.15,.055],.03),K(F,[-.15,1.31,.1,.045],[-.02,1.335,.185,.04],.03),K(F,[.03,1.33,.16,.045],[.18,1.27,.14,.035],.03),K(U(1),[-.1,1.38,.02,.05],[-.17,1.42,.05,.018],.03),K(U(0),[.04,1.39,0,.05],[.1,1.455,.03,.018],.03),K(U(1),[.0,1.38,-.1,.05],[-.03,1.45,-.08,.018],.03));
+ if(cut=='part')s.push(...[.13,.05,-.04,-.13].flatMap((z,i)=>[K(i?U(i):F,[-.085,1.385-Math.max(0,-z)*.1-Math.max(0,z)*.25,z,.04],[.09,1.4-Math.max(0,z)*.35,z+.035,.056],.02),K(i?U(i):F,[.09,1.4-Math.max(0,z)*.35,z+.035,.056],[.235,1.25,z+.01,.036],.02)]),K(base,[-.11,1.36,.12,.03],[-.225,1.23,.1,.034],.02));
+ if(cut=='quiff')s.push(...[-2,-1,0,1,2].flatMap(i=>[K(F,[i*.055,1.32-Math.abs(i)*.012,.135,.045],[i*.06,1.44-Math.abs(i)*.018,.13,.048],.025),K(U(i&1),[i*.06,1.44-Math.abs(i)*.018,.13,.048],[i*.05,1.405-Math.abs(i)*.012,-.08,.05],.03)]));
+ if(cut=='curtain')s.push(M(K(F,[.012,1.38,.09,.045],[.115,1.33,.17,.045],.02),K(F,[.115,1.33,.17,.045],[.2,1.2,.15,.03],.02),K(F,[.2,1.2,.15,.03],[.222,1.135,.12,.014],.02),K(U(1),[.03,1.39,0,.05],[.23,1.25,.03,.045],.03)));
+ if(cut=='spiky')s.push(...Array.from({length:19},(_,i)=>{const a=i*2.4,v=1-i/19*.62,q=Math.sqrt(1-v*v),X=Math.sin(a)*q,Z=Math.cos(a)*q;return K(Z>.35?F:U(i),[X*.2,1.165+v*.2,-.035+Z*.17,.058],[X*.29,1.175+v*.31+(Z>.3?.03:0),-.03+Z*.24,.012],.02)}));
+ if(cut=='afro')s.push(E(base,0,1.335,-.05,.27,.2,.235,{k:.05}),E(base,0,1.17,-.13,.275,.22,.18,{k:.05}),...Array.from({length:64},(_,i)=>{const a=i*2.4,v=1-i/64*1.35,q=Math.sqrt(Math.max(0,1-v*v)),X=Math.sin(a)*q,Z=Math.cos(a)*q;return Z>.4&&v<.36?null:E(Z>.45?F:U(i%3),X*.275,1.275+v*.24,-.06+Z*.235,.056,.056,.056,{k:.014})}).filter(Boolean));
+ if(!man)s.push(M(lock(front,[.213,1.2,.128,.031],[.214,len,.112,.015],len<1.1?x:'straight',.02)));
  if(len<1)s.push(M(lock(base,[.236,1.18,.06,.04],[.236,len+.03,.045,.02],x,.02,1),lock(front,[.226,1.17,.105,.024],[.23,len+.07,.09,.012],x,.012,2)));
  if(cut=='long'||cut=='mid'){const y=len-.02;for(let i=0;i<9;i++){const u=(i-4)/4,X=u*.205,z=-.2+Math.abs(u)**2*.17;s.push(lock(st(i),[X,1.1,z+.02,.062],[X*1.04,y+Math.abs(u)*.03+(i%2)*.025,z+.01,x=='curly'?.045:.02],x,.02,i*1.7))}
   /* the layer underneath */for(let i=0;i<5;i++){const u=(i-2)/2;s.push(lock(low,[u*.15,1.0,-.13+Math.abs(u)*.07,.06],[u*.17,y-.045,-.13+Math.abs(u)*.07,.022],x,.02,i))}}
- if(cut=='short')for(let i=0;i<7;i++){const u=(i-3)/3,X=u*.2,z=-.2+u*u*.15;s.push(lock(st(i),[X,1.12,z,.05],[X*.95,boy?1.0:.95,z+.03,.022],x=='curly'?'straight':x,.02,i))}
+ if(cut=='short')for(let i=0;i<7;i++){const u=(i-3)/3,X=u*.2,z=-.2+u*u*.15;s.push(lock(st(i),[X,1.12,z,.05],[X*.95,.95,z+.03,.022],x=='curly'?'straight':x,.02,i))}
  if(cut=='pony'){for(let i=0;i<4;i++){const u=(i-1.5)/1.5;s.push(K(st(i),[u*.03,1.27,-.25,.045],[u*.07,1.2,-.37,.055],.03),lock(st(i),[u*.07,1.2,-.37,.055],[u*.055,.72+(i%2)*.04,-.33,.018],x,.02,i*2))}s.push(E(low,0,1.02,-.17,.14,.1,.1,{k:.04}))}
  if(cut=='pig')s.push(M(...[0,1,2].map(i=>[lock(st(i),[.235+i*.012,1.08,-.09-i*.03,.05],[.27+(i-1)*.035,.72+(i%2)*.03,-.03-i*.02,.018],x,.02,i*2)]).flat(3)));
  if(cut=='bun'){const[BY,BZ]=l.hat=='none'?[1.4,-.17]:[1.08,-.3];s.push(E(base,0,BY,BZ,.105,.095,.1,{k:.02}));for(let i=0;i<9;i++){const a=i*.7,b=a+.8,r=.075;s.push(K(st(i),[Math.cos(a)*r,BY+Math.sin(a)*r*.75,BZ+Math.sin(a)*.05,.036],[Math.cos(b)*r,BY+Math.sin(b)*r*.75,BZ+Math.sin(b)*.05,.034],.012))}}
- if(at=='tips'){const y={long:.78,mid:.94,short:1.03,pony:.84,pig:.82,bun:1.05}[cut];p.push(P(d,0,y-.4,0,2,.4,2,{s:.04,pow:0}));if(cut=='bun')p.push(P(d,0,1.44,-.17,.14,.08,.14,{s:.02}))}
+ if(at=='tips'){const y={long:.78,mid:.94,short:1.03,pony:.84,pig:.82,bun:1.05}[cut];if(man)p.push(P(d,0,1.79,0,2,.4,2,{s:.04}));else p.push(P(d,0,y-.4,0,2,.4,2,{s:.04,pow:0}));if(cut=='bun')p.push(P(d,0,1.44,-.17,.14,.08,.14,{s:.02}))}
  const top=[],R=(co,X,y,z,r,rx=0,ry=0,rz=0,f=1)=>top.push(['t',co,X,y,z,r,r,r*f,rx,ry,rz]);
  if(cut=='pony')R('#ff8fb0',0,1.262,-.27,.052,.5,0,0,1.6);if(cut=='pig')for(const k of[-1,1])R('#ff8fb0',k*.24,1.06,-.1,.052,Math.PI/2,0,0,1.6);if(cut=='bun'&&l.hat=='none')R('#ff8fb0',0,1.335,-.15,.075,Math.PI/2+.3,0,0,1.4);
  if(l.add.includes('cats')){for(const k of[-1,1])top.push(['c',base,k*.13,1.44,-.03,.062,.075,.03,0,0,-k*.25],['c','#ffb3cb',k*.129,1.432,-.008,.038,.05,.02,0,0,-k*.25])}
@@ -72,13 +86,18 @@ HF.me=l=>{
  const pants=w=='dress'?'dress':w=='overalls'?'jeans':scr?'scrub':l.pants,lo=scr?sc:val(l,'low'),dk=shade(sc,.74),dl=shade(lo,.72),sh=boy?.162:.142,wa=boy?.116:girl?.1:.108;
  /* ---- head, neck and the body under the clothes ---- */
  const eye=val(l,'eye'),hc=l.dyeAt=='all'?val(l,'dye'):val(l,'hair'),br=shade(hc,.72),ex=.46,ey=0,v=(x,y)=>[x,y,1];
- const head=piece(['head',sk,eye,br,l.body,l.face],()=>HF.sculpt({skin:[E(sk,0,1.145,0,.224,.212,.208,{k:.03}),E(sk,0,1.045,.03,boy?.178:.166,boy?.128:.122,.162,{k:.09}),K(sk,[0,.93,-.012,.058],[0,.78,-.012,.062],.03),E(sk,0,1.075,.212,.02,.017,.02,{k:.03}),M(E(sk,.226,1.09,-.002,.028,.046,.032,{k:.015})),
+ const head=piece(['head',sk,eye,br,l.body,l.face,l.beard=='stubble'&&hc],()=>HF.sculpt({skin:[E(sk,0,1.145,0,.224,.212,.208,{k:.03}),E(sk,0,1.045,.03,boy?.178:.166,boy?.128:.122,.162,{k:.09}),K(sk,[0,.93,-.012,.058],[0,.78,-.012,.062],.03),E(sk,0,1.075,.212,.02,.017,.02,{k:.03}),M(E(sk,.226,1.09,-.002,.028,.046,.032,{k:.015})),
    K(sk,[0,.69,-.005,.112],[0,.52,-.005,wa-.012],.05,1.18),M(K(sk,[.05,.75,-.01,.05],[sh-.01,.735,-.01,.052],.05))],
-  paint:[M(P('#ff8f95',.13,1.06,.17,.036,.024,.06,{s:.03,op:.55}))],
+  paint:[...(l.beard=='stubble'?[P(hc,0,.985,.13,.18,.068,.14,{s:.04,op:.3})]:[]),M(P('#ff8f95',.13,1.06,.17,.036,.024,.06,{s:.03,op:.55}))],
   stick:[M(D('#fff',H,v(ex,ey),.039,.046,.012),D(eye,H,v(ex-.008,ey-.002),.0325,.042,.013,{out:.005}),D('#1c1112',H,v(ex-.008,ey+.005),.021,.029,.01,{out:.0125}),L('#2b1a18',H,[v(ex-.2,ey+.15),v(ex-.1,ey+.235),v(ex+.02,ey+.26),v(ex+.13,ey+.225),v(ex+.235,ey+.12)],girl?.0068:.0045),...(girl?[L('#2b1a18',H,[v(ex+.225,ey+.13),v(ex+.33,ey+.21)],.005),L('#2b1a18',H,[v(ex+.15,ey+.215),v(ex+.23,ey+.31)],.0045)]:[]),L(br,H,[v(ex-.17,ey+.455),v(ex-.06,ey+.485),v(ex+.08,ey+.48),v(ex+.2,ey+.415)],boy?.0115:.0078)),
    D('#fff',H,v(ex-.07,ey+.085),.011,.0125,.006,{out:.0195}),D('#fff',H,v(-ex-.045,ey+.085),.011,.0125,.006,{out:.0195}),M(D('#fff',H,v(ex+.05,ey-.09),.0055,.006,.004,{out:.02})),
    L('#b34a5c',H,[v(-.17,-.42),v(-.08,-.485),v(0,-.5),v(.08,-.485),v(.17,-.42)],.0062),
    ...(l.face.includes('nose')?[D(metal,[0,1.075,.18],[.75,.05,1],.0062,.0062,.006,{out:.002})]:[]),...(l.face.includes('brow')?[D(metal,H,v(ex+.17,ey+.5),.006,.006,.006,{out:.004}),D(metal,H,v(ex+.15,ey+.37),.006,.006,.006,{out:.004})]:[]),...(l.face.includes('lip')?[D(metal,H,v(.075,-.57),.006,.006,.006,{out:.002})]:[])]},.0165));
+ /* beard and mustache follow the jaw, with the mouth left clear */
+ const jw=boy?[.178,.128]:[.166,.122],bc=shade(hc,.9),fur=(l.beard=='none'||l.beard=='stubble')&&l.stache=='none'?null:piece(['fur',bc,l.body,l.beard,l.stache],()=>fuse([
+  /short|full/.test(l.beard)?HF.sculpt({skin:[E(bc,0,1.145,0,.224+.013,.212+.013,.208+.013,{k:.03}),E(bc,0,1.045,.03,jw[0]+.014,jw[1]+.014,.162+.014,{k:.09}),...(l.beard=='full'?[K(bc,[0,.97,.12,.085],[0,.885,.125,.05],.05,1.25),...[-1,0,1].map(k=>K(bc,[k*.05,.92,.15,.035],[k*.035,.845,.14,.012],.02))]:[])],cut:[box(0,1.62,0,1,.5,1),box(0,1,-.52,1,1,.5),E('#fff',0,1.125,.2,.165,.088,.16),E('#fff',0,1.036,.215,.056,.021,.06)]},.0145):null,
+  l.beard=='goatee'?HF.sculpt({skin:[E(bc,0,.955,.158,.046,.042,.034,{k:.02}),K(bc,[0,.94,.165,.03],[0,.9,.165,.012],.02),M(K(bc,[.03,.965,.175,.014],[.062,1.03,.186,.009],.015))]},.0125):null,
+  l.stache!='none'?HF.sculpt({skin:[M(...(l.stache=='thin'?[K(bc,[.003,1.056,.217,.0085],[.052,1.046,.203,.006],.006)]:l.stache=='curled'?[K(bc,[.004,1.054,.215,.014],[.05,1.044,.207,.012],.01),K(bc,[.05,1.044,.207,.012],[.082,1.058,.194,.008],.008),K(bc,[.082,1.058,.194,.008],[.078,1.077,.196,.005],.006)]:[K(bc,[.006,1.056,.215,.017],[.045,1.046,.208,.0165],.01),K(bc,[.045,1.046,.208,.0165],[.074,1.026,.194,.008],.01)]))]},.0095):null]));
  /* ---- a top: cloth standing g off the body, cut flat at the hem, with a real neck opening ---- */
  const cloth=(c,g,hem,o={})=>{const f=o.flare||0;return[K(c,[0,.695,-.005,.115+g],[0,.53,-.005,wa+g+.004],.05,1.2),K(c,[0,.53,-.005,wa+g+.004],[0,hem-.02,0,wa+g+.006+f],.04,o.fx||1.24),M(K(c,[.05,.757,-.01,.052+g*.6],[sh,.738,-.01,.055+g*.6],.04))]};
  const round=E('#fff',0,.838,.012,.084,.062,.1),vee=[E('#fff',0,.845,-.005,.082,.06,.09),K('#fff',[0,.8,.13,.044],[0,.7,.165,.012],.01)];
@@ -123,8 +142,8 @@ HF.me=l=>{
   return{tat,g:piece(['arm',k,sk,w,sc,!!tat,l.body],()=>fuse([HF.sculpt({skin:[K(sk,[0,-.03,0,.046],[0,-.262,.006,.037],.006),E(sk,0,-.305,.012,.036,.046,.03,{k:.02}),K(sk,[-k*.012,-.285,.03,.014],[-k*.02,-.315,.05,.011],.012)]},.0145),
    HF.sculpt({skin:puff?[E(out,0,-.03,0,.078,.07,.075,{k:.01})]:[K(out,[0,-.002,0,r],[0,e-.03,.004,re],.01)],cut:[below(e)],stick:[ring(od,e+.01,LONG.test(w)&&!long?.0095:.005),...(long&&/hoodie|sweater|cardigan/.test(w)?[ring(od,e+.036,.004)]:[]),...(w=='jersey'?[ring(W,e+.03,.008)]:[]),...(w=='sweater'?[ring(W,-.045,.008),ring(dk,-.02,.008)]:[]),...(w=='flannel'?[-.02,-.08,-.14,-.2].filter(y=>y>e+.01).flatMap(y=>[ring(dk,y,.0055),ring(W,y-.018,.003)]):[]),...(long&&/coat|shirt|jacket/.test(w)?[ring(od,e+.045,.0035),button(w=='jacket'?metal:'#b9c5d4',[0,e+.025,0],[k,0,.4],.007)]:[])]},.0145)]))}};
  /* ---- hats ---- */
- const hat=l.hat=='cap'?piece(['cap',sc],()=>fuse([HF.sculpt({skin:[E(dk,0,1.232,.24,.17,.017,.15,{rx:.2})],cut:[]},.0145),HF.sculpt({skin:[E(sc,0,1.215,-.03,.268,.24,.262,{k:.01})],cut:[box(0,.725,0,1,.5,1)],stick:[ring(dk,1.238,.0065,0,-.03),D(dk,[0,1.25,-.03],[0,1,.02],.02,.02,.012),...[0,1,2,3,4,5].map(i=>L(dk,[0,1.27,-.03],[.15,.6,1.4,4].map(y=>[Math.sin(i*1.047+.52),y,Math.cos(i*1.047+.52)]),.0035)),...charmOn(W)]},.0165)])):l.hat=='beanie'?piece(['beanie',sc],()=>HF.sculpt({skin:[E(sc,0,1.215,-.035,.272,.25,.262,{k:.01}),E(W,0,1.485,-.045,.052,.05,.052,{k:.008})],cut:[box(0,.705,0,1,.52,1)],stick:[...[1.238,1.258,1.278].map(y=>ring(dk,y,.0125,0,-.035)),...Array.from({length:14},(_,i)=>L(dk,[0,1.29,-.035],[.25,.7,1.6].map(y=>[Math.sin(i*.449),y,Math.cos(i*.449)]),.003))]},.0165)):null;
- return{body:fuse([head,wear,hips,HF.geom(top.length?top:[['d',sk,0,.7,0,.01,.01,.01,0,0,0]])]),hair:fuse([piece(['hair',l.body,l.cut,l.tex,l.hair,l.dyeAt,l.dye,has('cats'),has('bow'),l.hat!='none'],()=>HF.sculpt({...hair(l),cut:l.hat=='none'?[]:[box(0,1.757,0,1,.5,1)]},.017)),hat]),leg,arms:[arm(-1),arm(1)],sh}};
+ const hat=l.hat=='cap'?piece(['cap',sc],()=>fuse([HF.sculpt({skin:[E(dk,0,1.232,.24,.17,.024,.15,{rx:.2})],cut:[]},.012),HF.sculpt({skin:[E(sc,0,1.215,-.03,.268,.24,.262,{k:.01})],cut:[box(0,.725,0,1,.5,1)],stick:[ring(dk,1.238,.0065,0,-.03),D(dk,[0,1.25,-.03],[0,1,.02],.02,.02,.012),...[0,1,2,3,4,5].map(i=>L(dk,[0,1.27,-.03],[.15,.6,1.4,4].map(y=>[Math.sin(i*1.047+.52),y,Math.cos(i*1.047+.52)]),.0035)),...charmOn(W)]},.0165)])):l.hat=='beanie'?piece(['beanie',sc],()=>HF.sculpt({skin:[E(sc,0,1.215,-.035,.272,.25,.262,{k:.01}),E(W,0,1.485,-.045,.052,.05,.052,{k:.008})],cut:[box(0,.705,0,1,.52,1)],stick:[...[1.238,1.258,1.278].map(y=>ring(dk,y,.0125,0,-.035)),...Array.from({length:14},(_,i)=>L(dk,[0,1.29,-.035],[.25,.7,1.6].map(y=>[Math.sin(i*.449),y,Math.cos(i*.449)]),.003))]},.0165)):null;
+ return{body:fuse([head,fur,wear,hips,HF.geom(top.length?top:[['d',sk,0,.7,0,.01,.01,.01,0,0,0]])]),hair:fuse([piece(['hair',l.body,l.cut,l.tex,l.hair,l.dyeAt,l.dye,has('cats'),has('bow'),l.hat!='none'],()=>HF.sculpt({...hair(l),cut:l.hat=='none'?[]:[box(0,1.757,0,1,.5,1)]},.017)),hat]),leg,arms:[arm(-1),arm(1)],sh}};
 /* paw print on the front of the cap */
 const charmOn=c=>{const f=[0,1.24,-.03];return[D(c,f,[0,.3,1],.026,.021,.009),...[-1.5,-.5,.5,1.5].map(k=>D(c,f,[k*.075,.46-Math.abs(k)*.045,1],.0085,.011,.009))]};
 /* tattoos are drawn as line art, then wrapped round the forearm */

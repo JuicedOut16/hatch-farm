@@ -29,7 +29,9 @@ async function flush(){
   if(S.dirty[id]===v)delete S.dirty[id];keep()}}
  catch{setTimeout(flush,15000)}
  busy=false}
-const go=()=>{if(!ready){ready=true;flush();draw()}};
+const go=()=>{if(!ready){ready=true;flush();draw();hello()}};
+/* the very first time: make a character before anything else (never over a timer, a break or an egg) */
+const hello=()=>{if(S.docs.me||pref.made||T()||S.docs.brk||pets().some(a=>!a.done)||!/^(#study)?$/.test(location.hash))return;look.first=1;location.hash='me'};
 async function connect(){
  if(!window.claude?.use)return go();
  const t=setTimeout(go,10000);
@@ -304,18 +306,23 @@ function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub',me:'me'}
  if(hatchId)v='study';
  if(locked()&&v!='study'&&v!='hub'){v='study';say('Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
  if(W.carry&&v!='farm')NEAR.drop()[1]();
- if(view.v!=v)$('#shop').hidden=true;view.v=v;
+ if(view.v!=v)$('#shop').hidden=true;if(view.v=='me'&&v!='me'){look.first=0;pref.made=1;keep()}view.v=v;
  $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';$('#look').hidden=v!='me';if(v=='me')look();if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
  $('#tips').hidden=!w||pref.walked;if(w&&!pref.walked)setTimeout(()=>{pref.walked=1;keep();$('#tips').hidden=true},9000);
  document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
  W.go(v=='hub'?'book':v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
 /* the look page: tabs of choices, with her turning in front of the camera */
-let tab='hair';const TABS={hair:['Hair',['cut','tex','hair','dyeAt','dye'],'head'],face:['Face',['body','skin','eye','ears','face'],'head'],tats:['Tattoos',['tatL','tatR'],'arm'],wear:['Clothes',['wear','scrub','print','pants','low','shoe','hat','add'],'body']};
+let tab='hair';const TABS={hair:['Hair',['cut','tex','hair','dyeAt','dye'],'head'],face:['Face',['skin','eye','beard','stache','ears','face'],'head'],tats:['Tattoos',['tatL','tatR'],'arm'],wear:['Clothes',['wear','scrub','print','pants','low','shoe','hat','add'],'body']};
 const me=()=>({...LOOK0,...S.docs.me});
-function look(){const l=me(),[,ks,f]=TABS[tab],e=$('#look'),top=e.scrollTop;W.focus=f;
- e.innerHTML=`<h2>My look</h2><div class="chips c4 tabs">${Object.entries(TABS).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${k==tab}">${v[0]}</button>`).join('')}</div>${ks.map(k=>{const d=LOOK[k];if((k=='dye'&&l.dyeAt=='none')||(/low|pants/.test(k)&&/coat|scrubs|dress/.test(l.wear))||(k=='pants'&&l.wear=='overalls')||(k=='print'&&/coat|jacket|overalls|flannel|cardigan|polo|shirt/.test(l.wear)))return'';return`<div class="set" role="group" aria-label="${d.n}"><b>${d.n}</b><div class="${d.c?'dots':'pick'}">${Object.entries(d.c||d.o).map(([v,n])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${d.many?l[k].includes(v):l[k]==v}"${d.c?` style="--k:${n}" aria-label="${v[0]=='s'&&k=='skin'?'Skin tone '+v[1]:v}"`:''}>${d.c?'':n}</button>`).join('')}</div></div>`}).join('')}${tab=='tats'?'<p class="soft">Long sleeves roll up to show them.</p>':''}<p class="soft">Drag to turn around.</p><div class="row"><button class="go" id="lookok">Done</button><button data-reset="1">Start over</button></div>`;e.scrollTop=top;fit()}
-$('#look').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b.id=='lookok'){location.hash=look.from||'room';return}
- if(d.tab){tab=d.tab;$('#look').scrollTop=0;return look()}if(d.reset){put('me',null)}else{const l=me(),k=d.k;l[k]=LOOK[k].many?l[k].includes(d.v)?l[k].filter(x=>x!=d.v):[...l[k],d.v]:d.v;l.t='me';put('me',l)}
+const more=new Set;$('#look').addEventListener('toggle',e=>{const k=e.target.dataset?.more;if(k)e.target.open?more.add(k):more.delete(k)},true);
+function look(){const l=me(),[,ks0,f0]=TABS[tab],ks=tab=='face'&&l.body=='girl'?['skin','eye','ears','face','beard','stache']:ks0,e=$('#look'),top=e.scrollTop;W.focus=f0;
+ e.innerHTML=`<h2>${look.first?'Make your character':'My look'}</h2>${look.first?'<p class="soft">Welcome! Choose a look. You can change it any time with My look on your farm.</p>':''}<div class="chips who" role="group" aria-label="Gender">${Object.entries(LOOK.body.o).map(([v,n])=>`<button data-k="body" data-v="${v}" aria-pressed="${l.body==v}">${n}</button>`).join('')}</div><div class="chips c4 tabs">${Object.entries(TABS).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${k==tab}">${v[0]}</button>`).join('')}</div>${ks.map(k=>{const d=LOOK[k];if((k=='dye'&&l.dyeAt=='none')||(/low|pants/.test(k)&&/coat|scrubs|dress/.test(l.wear))||(k=='pants'&&l.wear=='overalls')||(k=='print'&&/coat|jacket|overalls|flannel|cardigan|polo|shirt/.test(l.wear)))return'';
+ const all=Object.entries(d.c||d.o),f=FIRST[l.body]?.[k],one=([v,n])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${d.many?l[k].includes(v):l[k]==v}"${d.c?` style="--k:${n}" aria-label="${v[0]=='s'&&k=='skin'?'Skin tone '+v[1]:v}"`:''}>${d.c?'':n}</button>`,row=a=>`<div class="${d.c?'dots':'pick'}">${a.map(one).join('')}</div>`;
+ /* this gender's styles first, everything else one tap away */
+ const a=f?f.map(v=>[v,d.o[v]]):all,b=f?all.filter(([v])=>!f.includes(v)):[],on=b.some(([v])=>d.many?l[k].includes(v):l[k]==v);
+ return`<div class="set" role="group" aria-label="${d.n}"><b>${d.n}</b>${row(a)}${b.length?`<details data-more="${k}"${on||more.has(k)?' open':''}><summary>More</summary>${row(b)}</details>`:''}</div>`}).join('')}${tab=='tats'?'<p class="soft">Long sleeves roll up to show them.</p>':''}<p class="soft">Drag to turn around.</p><div class="row"><button class="go" id="lookok">${look.first?'That’s me!':'Done'}</button><button data-reset="1">Start over</button></div>`;e.scrollTop=top;fit()}
+$('#look').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b.id=='lookok'){if(!S.docs.me)put('me',{...LOOK0,t:'me'});location.hash=look.first?'study':look.from||'room';return}
+ if(d.tab){tab=d.tab;$('#look').scrollTop=0;return look()}if(d.reset){put('me',null)}else{const l=me(),k=d.k;if(k=='body'&&d.v!=l.body){const keep=Object.fromEntries(Object.keys(START.girl).map(x=>[x,l[x]]));l.was={...l.was,[l.body]:keep};if(START[d.v])Object.assign(l,l.was[d.v]||START[d.v])}l[k]=LOOK[k].many?l[k].includes(d.v)?l[k].filter(x=>x!=d.v):[...l[k],d.v]:d.v;l.t='me';put('me',l)}
  look();draw();$(`#look [data-k="${d.k}"][data-v="${d.v}"]`)?.focus()};
 document.addEventListener('click',e=>{if(e.target.closest('#meb,#meb2')){look.from=view.v=='study'?'study':view.v;location.hash='me'}});
 addEventListener('hashchange',view);addEventListener('resize',fit);
