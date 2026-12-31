@@ -153,7 +153,7 @@ function aiBox(n){const op=n.qs.filter(q=>!q.a&&q.st!='no').length,no=unknown(n)
 function lecture(id){const n={id,...S.docs[id]},c=S.docs[n.c],m=missed([n]),nx=next(n)?.[0],f=LF.now(id),st=n.qs.some(q=>q.s);
  const step=(i,body,st)=>{const[k,t]=STEPS[i];return`<section class="box step${nx==k?' nx':''}"><h3><i>${did(n,k)?'✓':i+1}</i>${t}</h3>${st?`<p class="soft">${st}</p>`:''}${body}</section>`},when=k=>n.done?.[k]?'Last done '+new Date(n.done[k]).toLocaleDateString([],{month:'short',day:'numeric'})+'.':'';
  const url=/^https:\/\//.test(n.link||'')?n.link:'';
- return`${back(n.c,c?.name||'Class')}<h2>${esc(n.name)}</h2>${jobBox(id)}`+
+ return`${back(n.c,c?.name||'Class')}<h2>${esc(n.name)}</h2><button id="tourl">Show me around</button>${jobBox(id)}`+
  step(0,`<div class="row">${f||n.notes?`<a class="btn go" href="#hub/${id}/see">Open lecture and write</a>`:''}${drop(n.file?'Replace file':'Upload lecture')}</div>${n.file&&!f?`<p class="warn">The file “${esc(n.file.name)}” isn’t on this device. Upload it here to read it and use AI. Your questions are safe.</p>`:n.file?`<p class="soft">${esc(n.file.name)}${n.file.n>1?', '+n.file.n+' '+(n.file.unit||'page').toLowerCase()+'s':''}${n.file.scan?'. This file is pictures of text, so AI can’t read it. Paste the text into your notes below.':''}</p>`:''}
  ${writeBox(n)}${aiBox(n)}
  ${n.qs.length?`<details><summary>See my questions</summary><p class="soft">Tap a star to put a question on your AI test. Tap a question for its answer.</p>${rows(n)}</details>`:''}

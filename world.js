@@ -2,7 +2,7 @@
 const W={ok:false,mode:'',near:null,onNear(){},inset:{r:0,b:0},joy:{x:0,y:0},carry:null};
 {
 const T=window.THREE,{SP,GD}=HF,V=(x,y,z)=>new T.Vector3(x,y,z),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const mat=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:38,specular:'#3a3a3a'}),glowM=T&&new T.MeshBasicMaterial({vertexColors:true});
+const mat=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:38,specular:'#3a3a3a'}),skinM=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:10,specular:'#161616'}),glowM=T&&new T.MeshBasicMaterial({vertexColors:true});
 const cache={},geomOf=(k,f)=>cache[k]??=HF.geom(f());
 const mesh=(g,m=mat,sh=true)=>{const o=new T.Mesh(g,m);o.castShadow=sh;o.receiveShadow=sh;return o};
 const petMesh=id=>mesh(geomOf('a-'+id,SP[id].p));
@@ -121,12 +121,21 @@ function stepInside(dt){
   else{o.rest=0;const v=.8*dt;m.position.x+=dx/d*v;m.position.z+=dz/d*v;m.rotation.y=turn(m.rotation.y,Math.atan2(dx,dz),dt*5);if(!calm){m.position.y=Math.abs(Math.sin(o.t*7))*.07;m.rotation.z=Math.sin(o.t*7)*.04}
    for(const b of room.blocks){const ex=m.position.x-b[0],ez=m.position.z-b[1],e=Math.hypot(ex,ez)||.01,r=b[2]+.35;if(e<r&&!NAPS.some(n=>n[0]==o.tx&&n[1]==o.tz&&Math.hypot(n[0]-b[0],n[1]-b[1])<r)){/* slide round the furniture */const s=ex*dz-ez*dx>0?1:-1;m.position.x=b[0]+ex/e*r+ez/e*v*s;m.position.z=b[1]+ez/e*r-ex/e*v*s;o.stuck=(o.stuck||0)+dt;if(o.stuck>3){o.stuck=0;[o.tx,o.tz]=spot()}}}}
   m.position.x=Math.max(-5.2,Math.min(5.2,m.position.x));m.position.z=Math.max(-4.1,Math.min(4.2,m.position.z))}}
-W.sync=s=>{state=s;if(!W.ok)return;syncOut();syncRoom();syncInside()};
+/* put the chosen look on her */
+let worn='';
+W.dress=l=>{l={...LOOK0,...l};const k=JSON.stringify(l);if(!you||k==worn)return;worn=k;const b=you.children[0],g=HF.me(l);
+ for(const p of[b,you])for(const m of[...p.children])if(m!=b){p.remove(m);m.traverse(o=>{o.geometry?.dispose();if(o.tat){o.material.map.dispose();o.material.dispose()}})}
+ const me=x=>{const m=mesh(x);m.material=skinM;return m};
+ b.add(me(g.body),me(g.hair));legs=[-.078,.078].map((x,i)=>{const m=me(i?g.leg.clone():g.leg);m.position.set(x,.36,0);you.add(m);return m});
+ arms=g.arms.map((a,i)=>{const m=me(a.g),s=i?1:-1;m.position.set(s*(g.sh+.03),.745,-.005);m.rotation.z=s*.2;b.add(m);
+  if(a.tat){const q=new T.Mesh(new T.CylinderGeometry(.0455,.0415,.125,20,1,true,-1.25,2.5),new T.MeshLambertMaterial({map:HF.tattoo(a.tat),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));q.position.set(0,-.18,.004);q.rotation.y=s*.55;q.tat=1;m.add(q)}return m})};
+W.sync=s=>{state=s;if(!W.ok)return;W.dress(s.me);syncOut();syncRoom();syncInside()};
 
 /* ---------- moving about ---------- */
 const place=(x,z,a)=>{P.x=x;P.z=z;P.a=a;view.snap=true};
 W.go=m=>{if(W.mode==m)return;const was=W.mode;W.mode=m;if(!W.ok)return;
  if(m=='farm'){if(was!='farm'){place(0,-7.5,0);view.yaw=Math.PI;view.pitch=.3}}
+ if(m=='me'){place(0,1.9,.25);view.pitch=.1}
  if(m=='room'){place(was=='study'?1.9:0,was=='study'?.2:3.2,was=='study'?0:Math.PI);view.yaw=0;view.pitch=.5}
  view.snap=true;W.near=null;W.onNear(null);theme()};
 function blockPlayer(){
@@ -173,10 +182,12 @@ function step(dt,t){
  for(let i=bits.length;i--;){const b=bits[i];b.life-=dt;b.v.y-=b.g*dt;b.m.position.addScaledVector(b.v,dt);b.m.scale.setScalar(b.s*Math.min(1,b.life*2.5));if(b.life<=0){scene.remove(b.m);bits.splice(i,1)}}
  camera(dt)}
 const tp=V(0,0,0),tl=V(0,0,0);
+W.focus='body';
 function camera(dt){
  const w=innerWidth,h=innerHeight,fw=w-W.inset.r,fh=h-W.inset.b,far=Math.min(1.9,Math.max(1,1.12/(fw/fh)));
  if(hatching){const e=eggG.position;tp.set(e.x,e.y+.75,e.z+2.15*Math.min(1.35,far));tl.set(e.x,e.y+.36,e.z)}
  else if(W.mode=='study'){tl.set(.05,1.3,-1.8);tp.set(.05,1.3+1.3*far,-1.8+5.0*far)}
+ else if(W.mode=='me'){const[y,d]={head:[1.12,1.15],body:[.74,2.35],arm:[.78,1.35]}[W.focus],q=d*Math.max(1,Math.min(1.7,.8/(fw/fh)));tl.set(P.x,y,P.z);tp.set(P.x,y+.12*q,P.z+q)}
  else{const f=W.mode=='farm',d=(f?7.4:7.6)*Math.min(1.35,far);if(!f)view.yaw=Math.max(-.9,Math.min(.9,view.yaw));tl.set(f?P.x:P.x*.75,1.1,f?P.z:P.z*.6-.4);tp.set(tl.x+Math.sin(view.yaw)*Math.cos(view.pitch)*d,tl.y+Math.sin(view.pitch)*d,tl.z+Math.cos(view.yaw)*Math.cos(view.pitch)*d)}
  /* keep the camera out of the study house */
  if(W.mode=='farm'){const dx=tp.x,dz=tp.z+20.5,q=Math.hypot(dx,dz)||.01,ph=Math.hypot(P.x,P.z+20.5);if(ph<11.5&&(q<6||q<ph)){const o=Math.atan2(P.x,P.z+20.5);view.yaw=turn(view.yaw,Math.abs(Math.sin((view.yaw-o)/2))>.98?o+2.6:o,Math.min(1,dt*4))}if(q<5.2&&tp.y<7){tp.x=dx/q*5.2;tp.z=dz/q*5.2-20.5;tp.y=Math.max(tp.y,4.2)}}
@@ -195,7 +206,7 @@ W.theme=()=>{theme()};
 const drag={on:false};
 function input(c){
  c.addEventListener('pointerdown',e=>{drag.on=true;drag.id=e.pointerId;drag.x=e.clientX;drag.y=e.clientY;c.setPointerCapture(e.pointerId)});
- c.addEventListener('pointermove',e=>{if(!drag.on||e.pointerId!=drag.id)return;view.yaw-=(e.clientX-drag.x)*.006;view.pitch=Math.max(.12,Math.min(1.2,view.pitch+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY});
+ c.addEventListener('pointermove',e=>{if(!drag.on||e.pointerId!=drag.id)return;if(W.mode=='me'){P.a+=(e.clientX-drag.x)*.01;drag.x=e.clientX;return}view.yaw-=(e.clientX-drag.x)*.006;view.pitch=Math.max(.12,Math.min(1.2,view.pitch+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY});
  for(const k of['pointerup','pointercancel'])c.addEventListener(k,()=>drag.on=false);
  const typing=e=>/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||document.querySelector('dialog[open]');
  addEventListener('keydown',e=>{if(typing(e))return;const k=e.key.toLowerCase();keys[k]=true;if(k.startsWith('arrow')&&(W.mode=='farm'||W.mode=='room'))e.preventDefault();if(k=='e'&&!e.repeat)W.act?.()});
@@ -205,7 +216,7 @@ W.init=c=>{
  R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
  scene=new T.Scene;cam=new T.PerspectiveCamera(44,1,.1,200);hemi=new T.HemisphereLight;sun=new T.DirectionalLight;sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:50});sun.shadow.bias=-.0006;sun.shadow.normalBias=.03;lampL=new T.PointLight('#ffb866',.5,14);lampL.base=.5;scene.add(hemi,sun,sun.target,lampL);
  makeFarm();room=new T.Group;scene.add(room);makeEgg();
- you=new T.Group;const b=new T.Group;b.add(mesh(HF.geom(HF.you.body())));you.add(b);legs=[-.1,.1].map(x=>{const l=mesh(HF.geom(HF.you.leg()));l.position.set(x,.36,0);you.add(l);return l});arms=[-.25,.25].map(x=>{const a=mesh(HF.geom(HF.you.arm()));a.position.set(x,.8,.02);a.rotation.z=x>0?.25:-.25;b.add(a);return a});scene.add(you);
+ you=new T.Group;you.add(new T.Group);W.dress(state.me);scene.add(you);
  W.ok=true;input(c);syncOut();syncRoom();syncInside();
  const size=()=>R.setSize(innerWidth,innerHeight,false);size();addEventListener('resize',size);
  let last=0,skip=0;const loop=n=>{requestAnimationFrame(loop);if(document.hidden||W.mode=='book')return void(last=n);

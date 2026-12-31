@@ -1,0 +1,54 @@
+/* The guided tour: an arrow points at each thing in turn.
+   ADDING A FEATURE? Add a step here with n = the next number. New people see every step; people who already
+   took the tour are only shown steps with a higher n, as "What's new". A step whose target isn't on screen is skipped. */
+const TOURS={
+ main:[
+ {n:1,go:'study',at:'#len',t:'Pick a study time',d:'Longer sessions can hatch rarer animals.'},
+ {n:1,go:'study',at:'#start',t:'Start studying',d:'You can use other apps while it runs. Your egg hatches when time is up.'},
+ {n:1,go:'study',at:'#snd',t:'Choose your music',d:'It plays while you study and while you walk around.'},
+ {n:1,go:'study',at:'#hues',t:'Change the app color',d:'Pink, red, blue, green or black.'},
+ {n:1,go:'study',at:'#mute',t:'Sound on or off',d:'Off means no music and no chime.'},
+ {n:1,go:'farm',at:'#joy',t:'Walk around your farm',d:'Push the stick to walk and drag anywhere to look around. Walk up to an animal to pet it.'},
+ {n:1,go:'farm',at:'#shopb',t:'Build your farm',d:'Studying earns seeds. Spend them on trees, fences and more.'},
+ {n:1,go:'room',at:'#shopb',t:'Decorate your room',d:'Buy furniture and new room styles. Your animals can live in here too.'},
+ {n:1,go:'room',at:'#meb',t:'Make your character look like you',d:'Hair, dye, piercings, tattoos and clothes, with vet and animal themes.'},
+ {n:1,go:'animals',at:'nav a[href="#animals"]',t:'See all your animals',d:'Tap one to name it, or to move it to the farm, the house or the barn.'},
+ {n:1,go:'hub',at:'nav a[href="#hub"]',t:'The Study hub is optional',d:'Your lectures, questions, flashcards and tests live here. The game works fine without it.'},
+ {n:1,go:'hub',at:'#cn',t:'Add a class',d:'Then open it and upload your lectures. The first time you open a lecture, I can show you around that too.'}],
+ lecture:[
+ {n:1,at:'.step .up',t:'Your lecture file',d:'Upload a PDF, PowerPoint or Word file, or swap in a new one.'},
+ {n:1,at:'#hub a[href$="/see"]',t:'Read it and write questions',d:'Opens the lecture beside your questions. Tap “Draw on lecture” there to write or highlight on it.'},
+ {n:1,at:'#qq',t:'Paste your questions',d:'All of them at once, one on each line. No answers needed.'},
+ {n:1,at:'[data-do=ans]',t:'Let AI help',d:'It answers from your lecture only, and asks you before looking anywhere else.'},
+ {n:1,at:'[data-m=recall]',t:'Active learning',d:'Type your answer, check it, then mark it right or wrong.'},
+ {n:1,at:'[data-m=cards]',t:'Flashcards',d:'Flip them here or send them to Quizlet. The ones you miss most go on your AI test.'},
+ {n:1,at:'[data-do=test]',t:'AI test',d:'Written, multiple choice or both. Star a question to make sure it’s on the test.'},
+ {n:1,at:'[data-do=save]',t:'Save your own copy',d:'Send it to OneNote or Files. Treat this app as a workspace, not your main storage.'}]};
+window.makeTour=X=>{
+ const seen=X.pref.tour??={},top=k=>Math.max(...TOURS[k].map(s=>s.n)),$=s=>document.querySelector(s);
+ const el=document.createElement('div');el.id='tour';el.hidden=true;document.body.append(el);
+ let steps=[],i=0,name='',target=null,raf=0,dir=1,from='',turn=0;
+ const shown=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!='hidden';
+ const done=()=>{seen[name]=top(name);X.keep();cancelAnimationFrame(raf);el.hidden=true;target=null;steps=[];turn++;$(from)?.focus?.()};
+ const place=()=>{raf=requestAnimationFrame(place);if(!target)return;if(!target.isConnected)target=$(steps[i].at);if(!target)return;
+  const r=target.getBoundingClientRect(),p=7,W=innerWidth,H=innerHeight,ring=el.querySelector('.ring'),tip=el.querySelector('.tip'),ar=el.querySelector('.arrow'),x=Math.max(4,r.left-p),y=Math.max(4,r.top-p),w=Math.min(W-4,r.right+p)-x,h=Math.min(H-4,r.bottom+p)-y;
+  Object.assign(ring.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+  const th=tip.offsetHeight,tw=tip.offsetWidth,cx=x+w/2,up=y+h+64+th<H||y<th+64;/* up: the arrow sits below and points up */
+  ar.style.left=Math.max(28,Math.min(W-28,cx))-24+'px';ar.style.top=(up?y+h+4:y-56)+'px';ar.classList.toggle('down',!up);
+  tip.style.left=Math.max(10,Math.min(W-tw-10,cx-tw/2))+'px';tip.style.top=Math.max(8,Math.min(H-th-8,up?y+h+58:y-58-th))+'px'};
+ async function show(){
+  const me=++turn,s=steps[i];if(!s)return done();target=null;el.classList.add('wait');
+  if(s.go&&(location.hash.slice(1)||'study')!=s.go)location.hash=s.go;
+  let e=null;for(let k=0;k<14;k++){await new Promise(r=>setTimeout(r,60));if(me!=turn)return;e=$(s.at);if(k>1&&shown(e))break}
+  if(!shown(e)){i+=dir;if(i<0){i=0;dir=1}return show()}
+  e.scrollIntoView({block:'center',behavior:'instant'});target=e;
+  const last=i==steps.length-1;el.querySelector('.tip').innerHTML=`<p class="soft">${X.fresh?'What’s new, ':''}${i+1} of ${steps.length}</p><h3>${s.t}</h3><p>${s.d}</p><div class="row"><button class="go" data-t="next">${last?'Done':'Next'}</button>${i?'<button data-t="back">Back</button>':''}${last?'':'<button data-t="skip">Skip tour</button>'}</div>`;
+  el.classList.remove('wait');el.querySelector('[data-t=next]').focus({preventScroll:true})}
+ const go=(k,all)=>{name=k;const v=all?0:seen[k]||0;X.fresh=v>0;steps=TOURS[k].filter(s=>s.n>v);if(!steps.length)return;i=0;dir=1;from=k=='main'?'#tourb':'#tourl';
+  el.className='on';el.innerHTML='<div class="ring"></div><svg class="arrow" viewBox="0 0 48 52" aria-hidden="true"><path d="M24 3 44 25H32V49H16V25H4Z"/></svg><div class="tip" role="dialog" aria-modal="true" aria-label="Tour"></div>';el.hidden=false;cancelAnimationFrame(raf);place();show()};
+ el.onclick=e=>{const b=e.target.closest('[data-t]')?.dataset.t;if(!b)return;if(b=='yes')return go(name);if(b=='next'){dir=1;i++;show()}else if(b=='back'){dir=-1;i--;show()}else done()};
+ addEventListener('keydown',e=>{if(el.hidden||el.className!='on')return;if(e.key=='Escape')done();if(e.key=='Tab'){const l=[...el.querySelectorAll('button')],k=l.indexOf(document.activeElement);e.preventDefault();l[(k+(e.shiftKey?-1:1)+l.length)%l.length]?.focus()}e.stopPropagation()},true);
+ /* a small card that asks first and never blocks anything */
+ const offer=k=>{if(!el.hidden||(seen[k]||0)>=top(k))return;name=k;const n=seen[k];el.className='ask';el.innerHTML=`<div class="tip" role="status"><p><b>${n?'There’s something new':k=='main'?'Want a quick tour?':'New to this page?'}</b> ${n?'Want to see it?':'I’ll point out what everything does.'}</p><div class="row"><button class="go" data-t="yes">Show me</button><button data-t="no">No thanks</button></div></div>`;el.hidden=false};
+ const hide=()=>{if(el.className=='ask'&&!el.hidden)el.hidden=true};
+ return{go,check(){if(el.className=='on'&&!el.hidden)return;const h=location.hash.slice(1),k=/^hub\/n[^/]*$/.test(h)?'lecture':!h||h=='study'?'main':'';if(!k||!X.free(k)||(!el.hidden&&name!=k))hide();if(k&&X.free(k))offer(k)}}};

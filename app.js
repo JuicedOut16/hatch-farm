@@ -19,6 +19,7 @@ const eggK=m=>EGGS.findLastIndex(e=>m>=e.min),eggFor=m=>EGGS[eggK(m)];
 /* ---------- saving: this device first, then the account copy ---------- */
 const KEY='hatchfarm1';let S={docs:{},dirty:{}},pref={min:25,sub:'',brk:5,sound:'mix',voice:true},ready=false,col=null,busy=false;
 try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'));pref=Object.assign(pref,JSON.parse(localStorage.getItem(KEY+'p')||'{}'))}catch{}
+const UIS={pink:'#e0447f',red:'#cf2f2b',blue:'#2f6fd6',green:'#2f8a4c',black:'#17171a'},paintUI=()=>{const e=document.documentElement;UIS[pref.ui]&&pref.ui!='pink'?e.dataset.ui=pref.ui:delete e.dataset.ui};paintUI();
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'p',JSON.stringify(pref))}catch{}};
 const put=(id,o)=>{if(o)S.docs[id]=o;else delete S.docs[id];S.dirty[id]=Date.now()+Math.random();keep();flush()};
 async function flush(){
@@ -162,8 +163,8 @@ function testBreak(){wake();held=false;soundBtn();put('brk',{t:'b',start:Date.no
 const notes=()=>({granted:'Notifications are on.',denied:'Notifications are blocked. On an iPad, turn them on in Settings, Notifications, Hatch farm.',default:'Notifications are not turned on yet.'}[perm()]||(window.claude?.use?'':'To get notifications on an iPad, open Hatch farm from its Home Screen icon.'));
 const bellBtn=()=>perm()=='default'?'<button id="ask2">Turn on notifications</button>':'';
 const alerts=()=>{const np=perm()=='default';
- return`<div id="tune"><label for="snd">Cozy music</label><select id="snd"><option value="mix">Lo-fi mix, all five</option>${Object.entries(SONGS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}<option value="rain">Just rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select></div><details id="al"><summary>Alerts</summary><p class="soft">Music, rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><p class="soft">${notes()}</p><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
-function wireAlerts(){const s=$('#snd');if(!s)return;s.value=pref.sound;$('#vo').checked=pref.voice;
+ return`${T()||S.docs.brk||locked()?'':'<div class="row"><button id="tourb">Show me around</button><button id="meb2">Change my look</button></div>'}<div id="tune"><label for="snd">Cozy music</label><select id="snd"><option value="mix">Lo-fi mix, all five</option>${Object.entries(SONGS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}<option value="rain">Just rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select><span id="hl"><b>App color</b></span><div id="hues" role="group" aria-labelledby="hl">${Object.entries(UIS).map(([k,c])=>`<button data-ui="${k}" style="--k:${c}" aria-label="${k[0].toUpperCase()+k.slice(1)}"></button>`).join('')}</div></div><details id="al"><summary>Alerts</summary><p class="soft">Music, rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><p class="soft">${notes()}</p><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
+function wireAlerts(){const s=$('#snd');if(!s)return;const h=document.querySelectorAll('#hues button'),mark=()=>h.forEach(b=>b.setAttribute('aria-pressed',b.dataset.ui==(pref.ui||'pink')));mark();h.forEach(b=>b.onclick=()=>{pref.ui=b.dataset.ui;keep();paintUI();mark()});s.value=pref.sound;$('#vo').checked=pref.voice;
  s.onchange=()=>setSound(s.value);$('#vo').onchange=e=>{pref.voice=e.target.checked;keep()};
  $('#test').onclick=()=>{wake();silent()?say('Sound is off. Turn it on to hear the alert.'):alertUser('This is what an alert sounds like.')};
  for(const q of['#ask','#ask2'])if($(q))$(q).onclick=askPerm;
@@ -253,7 +254,7 @@ const shopOpen=()=>!$('#shop').hidden;
 /* the house holds six. Until she picks who lives there, her four newest animals pop in as well as roaming the farm */
 const HOUSE=6,inHouse=()=>live().filter(a=>a.inn&&!a.barn),house=()=>{const h=inHouse();return h.length?h.slice(-HOUSE):live().filter(a=>!a.barn).slice(-4)};
 const seen=()=>live().filter(a=>!a.barn&&!a.inn).slice(-30);
-function sync(){W.sync({house:house().map(a=>({id:a.id,sp:a.sp})),pets:seen().map(a=>({id:a.id,sp:a.sp})),items:items(),room:roomNow(),furn:F.filter(f=>has('f-'+f.id)&&!S.docs['f-'+f.id].off).map(f=>f.id)});W.theme()}
+function sync(){W.sync({me:S.docs.me,house:house().map(a=>({id:a.id,sp:a.sp})),pets:seen().map(a=>({id:a.id,sp:a.sp})),items:items(),room:roomNow(),furn:F.filter(f=>has('f-'+f.id)&&!S.docs['f-'+f.id].off).map(f=>f.id)});W.theme()}
 const img=(src,alt='')=>src?`<img src="${src}" alt="${alt}">`:'';
 function shop(){
  const c=seeds(),B=$('#shop'),keepX=[...B.querySelectorAll('.goods')].map(g=>g.scrollLeft);
@@ -297,27 +298,39 @@ $('#info').onchange=e=>{const d=e.target.dataset;if(d.n)edit(d.n,{name:e.target.
 $('#info').onclick=e=>{if(e.target===$('#info'))$('#info').close()};
 
 /* ---------- views ---------- */
-function fit(){const p=view.v=='study'?$('#panel'):shopOpen()?$('#shop'):null,wide=innerWidth>760;W.inset=p?p.id=='panel'&&wide?{r:p.offsetWidth+20,b:0}:{r:0,b:p.offsetHeight}:{r:0,b:0};document.body.style.setProperty('--up',(view.v!='study'&&p?p.offsetHeight:0)+'px')}
+function fit(){const p=view.v=='study'?$('#panel'):view.v=='me'?$('#look'):shopOpen()?$('#shop'):null,wide=innerWidth>760;W.inset=p?p.id!='shop'&&wide?{r:p.offsetWidth+20,b:0}:{r:0,b:p.offsetHeight}:{r:0,b:0};document.body.style.setProperty('--up',(!/study|me/.test(view.v)&&p?p.offsetHeight:0)+'px')}
 function draw(){const L=locked();document.body.classList.toggle('locked',L);document.querySelectorAll('nav a').forEach(a=>!/study|hub/.test(a.hash)&&(L?a.setAttribute('aria-disabled','true'):a.removeAttribute('aria-disabled')));if(L&&view.v&&!/study|hub/.test(view.v))return view();hub?.draw();sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
-function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub'}[location.hash.slice(1).split('/')[0]]||'study';
+function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub',me:'me'}[location.hash.slice(1).split('/')[0]]||'study';
  if(hatchId)v='study';
  if(locked()&&v!='study'&&v!='hub'){v='study';say('Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
  if(W.carry&&v!='farm')NEAR.drop()[1]();
  if(view.v!=v)$('#shop').hidden=true;view.v=v;
- $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
+ $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';$('#look').hidden=v!='me';if(v=='me')look();if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
  $('#tips').hidden=!w||pref.walked;if(w&&!pref.walked)setTimeout(()=>{pref.walked=1;keep();$('#tips').hidden=true},9000);
  document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
  W.go(v=='hub'?'book':v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
+/* the look page: tabs of choices, with her turning in front of the camera */
+let tab='hair';const TABS={hair:['Hair',['cut','tex','hair','dyeAt','dye'],'head'],face:['Face',['body','skin','eye','ears','face'],'head'],tats:['Tattoos',['tatL','tatR'],'arm'],wear:['Clothes',['wear','scrub','low','print','shoe','add'],'body']};
+const me=()=>({...LOOK0,...S.docs.me});
+function look(){const l=me(),[,ks,f]=TABS[tab],e=$('#look'),top=e.scrollTop;W.focus=f;
+ e.innerHTML=`<h2>My look</h2><div class="chips c4 tabs">${Object.entries(TABS).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${k==tab}">${v[0]}</button>`).join('')}</div>${ks.map(k=>{const d=LOOK[k];if((k=='dye'&&l.dyeAt=='none')||(k=='low'&&/coat|scrubs|dress/.test(l.wear))||(k=='print'&&/coat|jacket|overalls/.test(l.wear)))return'';return`<div class="set" role="group" aria-label="${d.n}"><b>${d.n}</b><div class="${d.c?'dots':'pick'}">${Object.entries(d.c||d.o).map(([v,n])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${d.many?l[k].includes(v):l[k]==v}"${d.c?` style="--k:${n}" aria-label="${v[0]=='s'&&k=='skin'?'Skin tone '+v[1]:v}"`:''}>${d.c?'':n}</button>`).join('')}</div></div>`}).join('')}${tab=='tats'?'<p class="soft">Long sleeves roll up to show them.</p>':''}<p class="soft">Drag to turn around.</p><div class="row"><button class="go" id="lookok">Done</button><button data-reset="1">Start over</button></div>`;e.scrollTop=top;fit()}
+$('#look').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b.id=='lookok'){location.hash=look.from||'room';return}
+ if(d.tab){tab=d.tab;$('#look').scrollTop=0;return look()}if(d.reset){put('me',null)}else{const l=me(),k=d.k;l[k]=LOOK[k].many?l[k].includes(d.v)?l[k].filter(x=>x!=d.v):[...l[k],d.v]:d.v;l.t='me';put('me',l)}
+ look();draw();$(`#look [data-k="${d.k}"][data-v="${d.v}"]`)?.focus()};
+document.addEventListener('click',e=>{if(e.target.closest('#meb,#meb2')){look.from=view.v=='study'?'study':view.v;location.hash='me'}});
 addEventListener('hashchange',view);addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{ambient();if(!document.hidden)tick()});
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());
 new MutationObserver(()=>W.theme()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-new ResizeObserver(fit).observe($('#panel'));soundBtn();
+new ResizeObserver(fit).observe($('#panel'));new ResizeObserver(fit).observe($('#look'));soundBtn();
 player.onended=()=>tick();
 W.init($('#gl'));if(!W.ok)$('#no3d').hidden=false;
 hub=makeHub({S,keep,put,list,esc,say,dur,day,pref,
  start(min,sub){pref.min=min;pref.sub=sub;keep();if(S.docs.brk){logBreak(S.docs.brk);put('brk',null)}offer=0;startStudy(min,sub)},
  state(){const t=T(),b=S.docs.brk;if(t)return{k:'t'+!!t.run,x:clock(Math.max(0,t.target*6e4-spent(t))),t:(t.run?'Studying':'Paused')+(t.sub?', '+t.sub:'')};if(guest||pets().some(a=>!a.done))return{k:'egg',x:'Egg ready to hatch',t:'Your study session is done.'};if(b)return{k:'brk',x:clock(Math.max(0,left())),t:'Break time'};return{k:'idle'}}});
+const tour=makeTour({pref,keep,free:k=>ready&&!locked()&&!guest&&!hatchId&&(k=='lecture'||(!T()&&!S.docs.brk&&!pets().some(a=>!a.done)))});
+document.addEventListener('click',e=>{const b=e.target.closest('#tourb,#tourl');if(b)tour.go(b.id=='tourb'?'main':'lecture',true)});
+setInterval(()=>tour.check(),700);
 view();connect();extras();
 /* a worker's clock keeps ticking in background tabs, where page timers are slowed down */
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'],{type:'text/javascript'})));w.onmessage=tick;w.onerror=()=>setInterval(tick,500)}catch{setInterval(tick,500)}
