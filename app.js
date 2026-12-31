@@ -17,7 +17,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eggK=m=>EGGS.findLastIndex(e=>m>=e.min),eggFor=m=>EGGS[eggK(m)];
 
 /* ---------- saving: this device first, then the account copy ---------- */
-const KEY='hatchfarm1';let S={docs:{},dirty:{}},pref={min:25,sub:'',brk:5,sound:'rain',voice:true},ready=false,col=null,busy=false;
+const KEY='hatchfarm1';let S={docs:{},dirty:{}},pref={min:25,sub:'',brk:5,sound:'mix',voice:true},ready=false,col=null,busy=false;
 try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'));pref=Object.assign(pref,JSON.parse(localStorage.getItem(KEY+'p')||'{}'))}catch{}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'p',JSON.stringify(pref))}catch{}};
 const put=(id,o)=>{if(o)S.docs[id]=o;else delete S.docs[id];S.dirty[id]=Date.now()+Math.random();keep();flush()};
@@ -65,22 +65,39 @@ const wake=()=>{try{ac??=new(window.AudioContext||webkitAudioContext);ac.resume(
 const bell=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.18,.9,.2));
 /* One audio track exactly as long as what's left, ending in a chime. The device keeps
    playing it behind other apps, so the chime lands even when this page is asleep. */
-const player=new Audio;let trackEnd=0,trackURL='',chunks={};
-const RATE=8000;
-function chunk(kind){return chunks[kind]??=(()=>{const n=RATE*10,b=new Uint8Array(n);let a=0,c=0;for(let i=0;i<n;i++){if(kind=='rain'){const w=Math.random()*2-1;a+=.35*(w-a);c+=.02*(w-c);b[i]=128+Math.round(a*15+c*26+(Math.random()<.0008?(Math.random()-.5)*50:0))}else b[i]=128}return b})()}
-function chime(){return chunks.end??=(()=>{const n=RATE*9,b=new Uint8Array(n);for(let i=0;i<n;i++){let v=0;for(let r=0;r<3;r++)[523,659,784,1047].forEach((f,k)=>{const t=i/RATE-r*2.8-k*.2;if(t>0&&t<2)v+=Math.sin(6.2832*f*t)*Math.exp(-t*2.6)});b[i]=128+Math.max(-126,Math.min(126,v*62))}return b})()}
+const player=new Audio;let trackEnd=0,trackURL='';
+/* rain was the only choice before the music came */
+if(!pref.music){pref.music=1;if(pref.sound=='rain')pref.sound='mix';if(pref.last=='rain')pref.last='mix'}
+
+/* sound files are MP3 with 192-byte, 24 ms frames, so they join end to end and cut at any frame */
+const SONGS={cafe:'Corner cafe',window:'Rainy window',berry:'Berry picnic',midnight:'Midnight notes',cloud:'Cloud nap'},snds={},wait={};
+window.HFS=(k,b)=>{snds[k]=new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))])};
+const load=k=>wait[k]??=new Promise(ok=>{const e=document.createElement('script');e.src='sound/'+k+'.js';e.onload=()=>ok();e.onerror=()=>{delete wait[k];e.remove();ok()};document.head.append(e)});
+const songs=()=>pref.sound=='mix'?Object.keys(SONGS):[pref.sound=='off'?'quiet':pref.sound];
+/* as many sound files as fill ms, then the ending */
+function build(ms,end){
+ const have=songs().filter(k=>snds[k]);if(!have.length||!snds[end])return null;
+ let n=Math.floor(ms/24)*192,k=Math.floor(Math.random()*have.length);const parts=[];
+ while(n>0){const b=snds[have[k++%have.length]];parts.push(b.size>n?b.slice(0,n):b);n-=b.size}
+ return new Blob([...parts,snds[end]],{type:'audio/mpeg'})}
+['quiet','chime',...songs()].forEach(load);
+let want=0;
+function play(ms,end){
+ stopTrack();const b=build(ms,end),me=++want;
+ if(!b){Promise.all(['quiet','chime'].map(load).concat(songs().map(load))).then(()=>{if(me==want&&build(ms,end))left()>1500?track(left()):preview()});return false}
+ trackURL=URL.createObjectURL(b);player.src=trackURL;return true}
 function track(ms){
- stopTrack();if(!canTrack()||ms<1500)return;const mute=pref.sound=='off';
- const n=Math.floor(ms/1000*RATE),c=chunk(mute?'quiet':pref.sound),e=mute?chunk('quiet'):chime(),parts=[];for(let k=0;k<Math.floor(n/c.length);k++)parts.push(c);parts.push(c.subarray(0,n%c.length),e);
- const h=new DataView(new ArrayBuffer(44)),L=n+e.length,w=(o,s)=>[...s].forEach((x,i)=>h.setUint8(o+i,x.charCodeAt(0)));
- w(0,'RIFF');h.setUint32(4,36+L,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,RATE,true);h.setUint32(28,RATE,true);h.setUint16(32,1,true);h.setUint16(34,8,true);w(36,'data');h.setUint32(40,L,true);
- trackURL=URL.createObjectURL(new Blob([h.buffer,...parts],{type:'audio/wav'}));player.src=trackURL;trackEnd=Date.now()+ms;player.play().catch(()=>{trackEnd=0});
+ stopTrack();if(!canTrack()||ms<1500)return;
+ if(!play(ms,pref.sound=='off'?'quiet':'chime'))return;
+ trackEnd=Date.now()+ms;player.play().catch(()=>{trackEnd=0});
  try{navigator.mediaSession.metadata=new MediaMetadata({title:S.docs.brk?'Break time':'Study time',artist:'Hatch farm'})}catch{}}
-function stopTrack(){trackEnd=0;player.pause();if(trackURL){player.removeAttribute('src');player.load();URL.revokeObjectURL(trackURL);trackURL=''}}
+/* a short listen when a sound is picked and no timer is running */
+function preview(){if(play(15000,'quiet'))player.play().catch(()=>{})}
+function stopTrack(){want++;trackEnd=0;player.pause();if(trackURL){player.removeAttribute('src');player.load();URL.revokeObjectURL(trackURL);trackURL=''}}
 player.addEventListener('pause',()=>{if(player.paused&&trackEnd&&!player.ended&&Date.now()<trackEnd){held=true;trackEnd=0;soundBtn()}});
 function hush(){stopTrack();clearInterval(breakOver.i);try{speechSynthesis.cancel()}catch{}try{tts?.stop()}catch{}}
 /* the one place sound is switched: Off means no rain, no chimes and no voice */
-function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();if(v=='off')hush();if(left()>1500)track(left());if($('#snd'))$('#snd').value=v;soundBtn()}
+function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();songs().forEach(load);if(v=='off')hush();if(left()>1500)track(left());else if(v!='off'&&v!='quiet')preview();else stopTrack();if($('#snd'))$('#snd').value=v;soundBtn()}
 function soundBtn(){const o=silent(),b=$('#mute');b.setAttribute('aria-pressed',!o);b.setAttribute('aria-label',o?'Sound is off, turn it on':'Sound is on, turn it off');b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h4L12 5v14l-5-4.500H3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${o?'<path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>':'<path d="M16 9q2.600 3 0 6M19 6.500q5 5.500 0 11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'}</svg><span>Sound ${o?'off':'on'}</span>`}
 const left=()=>{const t=S.docs.timer,b=S.docs.brk;return t?t.run?t.target*6e4-spent(t):0:b?b.start+b.len*6e4-Date.now():0};
 /* browsers only allow sound after a touch, so a reloaded page picks the track up at the next one */
@@ -132,7 +149,7 @@ function testBreak(){wake();held=false;soundBtn();put('brk',{t:'b',start:Date.no
 const notes=()=>({granted:'Notifications are on.',denied:'Notifications are blocked. On an iPad, turn them on in Settings, Notifications, Hatch farm.',default:'Notifications are not turned on yet.'}[perm()]||(window.claude?.use?'':'To get notifications on an iPad, open Hatch farm from its Home Screen icon.'));
 const bellBtn=()=>perm()=='default'?'<button id="ask2">Turn on notifications</button>':'';
 const alerts=()=>{const np=perm()=='default';
- return`<details id="al"><summary>Sound and alerts</summary><label for="snd">Sound while the timer runs</label><select id="snd"><option value="rain">Soft rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select><p class="soft">Rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><p class="soft">${notes()}</p><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
+ return`<div id="tune"><label for="snd">Cozy music</label><select id="snd"><option value="mix">Lo-fi mix, all five</option>${Object.entries(SONGS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}<option value="rain">Just rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select></div><details id="al"><summary>Alerts</summary><p class="soft">Music, rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><p class="soft">${notes()}</p><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
 function wireAlerts(){const s=$('#snd');if(!s)return;s.value=pref.sound;$('#vo').checked=pref.voice;
  s.onchange=()=>setSound(s.value);$('#vo').onchange=e=>{pref.voice=e.target.checked;keep()};
  $('#test').onclick=()=>{wake();silent()?say('Sound is off. Turn it on to hear the alert.'):alertUser('This is what an alert sounds like.')};
@@ -197,7 +214,7 @@ function breakOver(late){
  const D=$('#over');D.showModal();$('#oh').textContent=test?'Test worked':'Break’s over';$('#over p').textContent=test?'This is what you’ll see when a real break ends.':'Time to go back to work. The farm is locked until your next study session is done.';$('#back').textContent=test?'Got it':'Back to studying';alertUser(test?'Test break is over. Break alerts are working.':'Break is over. Time to get back to studying.');
  let n=0;clearInterval(breakOver.i);breakOver.i=setInterval(()=>{if(!D.open||++n>5)return clearInterval(breakOver.i);bell()},15000);
  $('#back').onclick=()=>{D.close();stopTrack();if(test)put('brk',null);location.hash='study';view()};}
-$('#mute').onclick=()=>{wake();if(silent()){setSound(pref.last&&pref.last!='off'?pref.last:'rain');say('Sound is on.')}else{setSound('off');say('Sound is off. You’ll still see a pop-up when time is up.')}};
+$('#mute').onclick=()=>{wake();if(silent()){setSound(pref.last&&pref.last!='off'?pref.last:'mix');say('Sound is on.')}else{setSound('off');say('Sound is off. You’ll still see a pop-up when time is up.')}};
 $('#over').addEventListener('cancel',e=>e.preventDefault());
 
 /* ---------- hatching ---------- */
