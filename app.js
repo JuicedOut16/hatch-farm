@@ -122,6 +122,9 @@ function pick(min,seed){
  const r=rng(seed|0),o=eggFor(min).o;let x=r()*100,k=0;while(x>=o[k]&&k<4)x-=o[k++];
  const own=new Set(pets().map(a=>a.sp)),c=A.filter(a=>a.r==k).flatMap(a=>Array((own.has(a.id)?1:3)*(a.f?2:1)).fill(a.id));
  return c[Math.floor(r()*c.length)]}
+const startStudy=(min,sub)=>{wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:min,acc:0,run:n,sub});track(left());study()};
+/* breaks go in the record too */
+const logBreak=b=>{const m=Math.round(Math.min(b.len,(Date.now()-b.start)/6e4));if(m>=1&&!b.test)put('k'+b.start,{t:'k',at:b.start,min:m})};
 function finish(min,early){
  const t=T();if(!t)return;
  if(t.test){put('timer',null);if(early)stopTrack();else{guest={sp:pick(pref.min,Date.now()),min:pref.min,done:false,test:true};alertUser('Test timer is done. Your test egg is ready to hatch.')}draw();return}
@@ -137,7 +140,7 @@ function stats(){
  const by={};pets().forEach(a=>{if(a.min){const k=day(new Date(a.at));by[k]=(by[k]||0)+a.min}});
  const d=new Date;let n=0;if(!by[day(d)])d.setDate(d.getDate()-1);while(by[day(d)]){n++;d.setDate(d.getDate()-1)}
  return(by[day()]?dur(by[day()])+' studied today':'Nothing studied yet today')+(n?`, ${n}-day streak`:'')}
-let phase='',asking=false,offer=0,hatchId='';
+let hub=null,phase='',asking=false,offer=0,hatchId='';
 /* when a break ends the rest of the farm locks until the next full study session, or End session */
 const locked=()=>!!S.docs.lock,lock=()=>put('lock',{t:'l',at:Date.now()}),unlock=()=>{if(locked())put('lock',null)};
 const endBtn=()=>locked()?'<button id="ends">End session</button>':'';
@@ -172,7 +175,7 @@ function study(force){
   $('#open').onclick=()=>hatch(egg.id)
  }else if(b){W.setEgg(0,{on:false});
   Q.innerHTML=`<h2>Break time</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${b.test?'This is a test. Switch to another app now and wait for the alert.':'Stretch, get some water, say hi to your animals. I’ll tell you when it’s over.'}</p><div class="row"><a class="btn go" href="#farm">Walk the farm</a><button id="endb">End break</button></div>`+alerts();
-  $('#endb').onclick=()=>{if(!b.test)lock();put('brk',null);stopTrack();view()}
+  $('#endb').onclick=()=>{if(!b.test)lock();logBreak(b);put('brk',null);stopTrack();view()}
  }else if(offer){W.setEgg(0,{on:false});
   Q.innerHTML=`<h2>Take a break?</h2><div><div class="len"><b id="bm"></b></div><input type="range" id="blen" min="1" max="60" step="1" value="${offer}" aria-label="Break length in minutes"><div class="chips">${[1,5,10,15,30,60].map(m=>`<button data-b="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div><p class="soft">Explore all you like. When the break ends, the farm locks until your next study session is done.</p><div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button>${bellBtn()}</div>`;if($('#ask2'))$('#ask2').onclick=askPerm;
   const sb=m=>{offer=pref.brk=m;keep();$('#blen').value=m;$('#bm').textContent=dur(m);Q.querySelectorAll('[data-b]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.b==m))};sb(offer);$('#blen').oninput=e=>sb(+e.target.value);Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>sb(+x.dataset.b));
@@ -189,7 +192,7 @@ function study(force){
   set(pref.min);$('#len').oninput=e=>set(+e.target.value);
   Q.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>set(+b.dataset.m));
   $('#sub').oninput=e=>{pref.sub=e.target.value;keep()};
-  $('#start').onclick=()=>{wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:pref.min,acc:0,run:n,sub:pref.sub.trim()});track(left());study()};
+  $('#start').onclick=()=>startStudy(pref.min,pref.sub.trim());
   if($('#try'))$('#try').onclick=startTest;
   if($('#gift'))$('#gift').onclick=()=>{wake();put('a0',{t:'a',sp:pick(5,Date.now()),min:0,at:Date.now(),sub:'',name:'',done:false});hatch('a0')}
  }
@@ -204,12 +207,12 @@ function tick(){
  else if(b){const l=b.start+b.len*6e4-Date.now();if(l<=0){txt='00:00';f=1;if(ready&&!$('#over').open)breakOver(-l)}else{txt=clock(l);f=1-l/b.len/6e4}}
  if($('#left')&&txt){$('#left').textContent=txt;$('#arc').style.width=f*100+'%'}
  const egg=!t&&(guest||pets().some(a=>!a.done));
- pill.hidden=view.v=='study'||!(txt||egg);pill.textContent=t?(t.run?'Studying ':'Paused ')+txt:egg?'Egg ready to hatch':'Break '+txt;
+ hub?.now();pill.hidden=view.v=='study'||location.hash=='#hub'||!(txt||egg);pill.textContent=t?(t.run?'Studying ':'Paused ')+txt:egg?'Egg ready to hatch':'Break '+txt;
  document.title=$('#over').open&&(flash^=1)?'Break is over':t?txt+(t.run?'':' paused'):egg?'Egg ready to hatch':b?'Break '+txt:'Hatch farm'}
 
 /* ---------- break over ---------- */
 function breakOver(late){
- const test=S.docs.brk?.test;if(!test){lock();put('brk',null);if($('#info').open)$('#info').close();location.hash='study';view()}
+ const test=S.docs.brk?.test;if(!test){lock();logBreak(S.docs.brk);put('brk',null);if($('#info').open)$('#info').close();location.hash='study';view()}
  if(late>36e5){if(test)put('brk',null);return}
  const D=$('#over');D.showModal();$('#oh').textContent=test?'Test worked':'Break’s over';$('#over p').textContent=test?'This is what you’ll see when a real break ends.':'Time to go back to work. The farm is locked until your next study session is done.';$('#back').textContent=test?'Got it':'Back to studying';alertUser(test?'Test break is over. Break alerts are working.':'Break is over. Time to get back to studying.');
  let n=0;clearInterval(breakOver.i);breakOver.i=setInterval(()=>{if(!D.open||++n>5)return clearInterval(breakOver.i);bell()},15000);
@@ -280,16 +283,16 @@ $('#info').onclick=e=>{if(e.target===$('#info'))$('#info').close()};
 
 /* ---------- views ---------- */
 function fit(){const p=view.v=='study'?$('#panel'):shopOpen()?$('#shop'):null,wide=innerWidth>760;W.inset=p?p.id=='panel'&&wide?{r:p.offsetWidth+20,b:0}:{r:0,b:p.offsetHeight}:{r:0,b:0};document.body.style.setProperty('--up',(view.v!='study'&&p?p.offsetHeight:0)+'px')}
-function draw(){const L=locked();document.body.classList.toggle('locked',L);document.querySelectorAll('nav a').forEach(a=>a.hash!='#study'&&(L?a.setAttribute('aria-disabled','true'):a.removeAttribute('aria-disabled')));if(L&&view.v&&view.v!='study')return view();sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
-function view(){let v={farm:'farm',room:'room',animals:'book'}[location.hash.slice(1)]||'study';
+function draw(){const L=locked();document.body.classList.toggle('locked',L);document.querySelectorAll('nav a').forEach(a=>!/study|hub/.test(a.hash)&&(L?a.setAttribute('aria-disabled','true'):a.removeAttribute('aria-disabled')));if(L&&view.v&&!/study|hub/.test(view.v))return view();hub?.draw();sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
+function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub'}[location.hash.slice(1).split('/')[0]]||'study';
  if(hatchId)v='study';
- if(locked()&&v!='study'){v='study';say('Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
+ if(locked()&&v!='study'&&v!='hub'){v='study';say('Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
  if(W.carry&&v!='farm')NEAR.drop()[1]();
  if(view.v!=v)$('#shop').hidden=true;view.v=v;
- $('#panel').hidden=v!='study';$('#book').hidden=v!='book';const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
+ $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
  $('#tips').hidden=!w||pref.walked;if(w&&!pref.walked)setTimeout(()=>{pref.walked=1;keep();$('#tips').hidden=true},9000);
  document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
- W.go(v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
+ W.go(v=='hub'?'book':v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
 addEventListener('hashchange',view);addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());
@@ -297,6 +300,9 @@ new MutationObserver(()=>W.theme()).observe(document.documentElement,{attributes
 new ResizeObserver(fit).observe($('#panel'));soundBtn();
 player.onended=()=>tick();
 W.init($('#gl'));if(!W.ok)$('#no3d').hidden=false;
+hub=makeHub({S,put,list,esc,say,dur,day,pref,
+ start(min,sub){pref.min=min;pref.sub=sub;keep();if(S.docs.brk){logBreak(S.docs.brk);put('brk',null)}offer=0;startStudy(min,sub)},
+ state(){const t=T(),b=S.docs.brk;if(t)return{k:'t'+!!t.run,x:clock(Math.max(0,t.target*6e4-spent(t))),t:(t.run?'Studying':'Paused')+(t.sub?', '+t.sub:'')};if(guest||pets().some(a=>!a.done))return{k:'egg',x:'Egg ready to hatch',t:'Your study session is done.'};if(b)return{k:'brk',x:clock(Math.max(0,left())),t:'Break time'};return{k:'idle'}}});
 view();connect();extras();
 /* a worker's clock keeps ticking in background tabs, where page timers are slowed down */
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'],{type:'text/javascript'})));w.onmessage=tick;w.onerror=()=>setInterval(tick,500)}catch{setInterval(tick,500)}
