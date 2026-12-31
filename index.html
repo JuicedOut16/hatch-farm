@@ -99,6 +99,13 @@ textarea,input[type=date]{font:inherit;color:inherit;width:100%;border:2px solid
 .opts{display:grid;gap:8px}.opts button{text-align:start;border-radius:22px;border:3px solid transparent;color:inherit}.opts .yes{border-color:var(--c1)}.opts .no{border-color:var(--red)}.score{font:400 40px 'Mochiy Pop One',sans-serif}
 .wide{overflow-x:auto}#hub table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#hub th{text-align:start;color:var(--soft);font-size:14px}#hub td,#hub th{padding:7px 8px 7px 0;border-bottom:2px solid var(--line);white-space:nowrap}
 @media(max-width:430px){nav a{padding:7px 7px!important;font-size:15px}}
+#hub.wideh>div{max-width:1280px}.split{width:100%;display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}#paper{height:calc(100vh - 210px);position:sticky;top:0;overflow-y:auto;border:3px solid var(--rim);border-radius:24px;padding:12px;background:var(--well);display:grid;gap:12px;align-content:start;white-space:pre-wrap;overflow-wrap:anywhere}
+#paper canvas,#paper img{width:100%;height:auto;display:block;border-radius:10px;background:#fff}.slide{background:light-dark(#fff,#2c1225);border-radius:14px;padding:12px 14px}.slide p{white-space:pre-wrap}
+@media(max-width:760px){.split{grid-template-columns:1fr}#paper{height:46vh;position:static}}
+.up{position:relative;overflow:hidden;display:inline-flex;align-items:center;font-weight:700}.up input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.up:focus-within{outline:3px solid var(--c2)}
+a.btn{display:inline-flex;align-items:center}.warn{background:var(--well);border-radius:20px;padding:12px 16px;display:grid;gap:8px;justify-items:start}.c3{grid-template-columns:repeat(3,1fr)}#hub .chips button{line-height:1.2}
+.star{font-size:24px;padding:0;width:44px;flex:none;color:var(--c4);background:none}.qrow{align-items:flex-start!important}.qrow details{flex:1;border:0;padding:0}.qrow summary{line-height:1.35;min-height:44px;padding:9px 0}.tagx{font-style:normal;font-size:13px;font-weight:700;background:var(--well);border-radius:9px;padding:2px 8px;white-space:nowrap}
+.go.bad{background:var(--ink);color:var(--panel);box-shadow:0 5px 0 light-dark(#2b0e20,#a08593)}
 /* pink and bows */
 button,.btn{border-radius:999px}
 .go{box-shadow:0 5px 0 var(--redd),inset 0 3px 0 rgba(255,255,255,.35)}
@@ -140,6 +147,7 @@ nav a[aria-disabled]{opacity:.45}
 <script src="three.min.js"></script>
 <script src="models.js"></script>
 <script src="world.js"></script>
+<script src="files.js"></script>
 <script src="hub.js"></script>
 <script src="app.js"></script>
 </body>

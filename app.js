@@ -315,7 +315,7 @@ new MutationObserver(()=>W.theme()).observe(document.documentElement,{attributes
 new ResizeObserver(fit).observe($('#panel'));soundBtn();
 player.onended=()=>tick();
 W.init($('#gl'));if(!W.ok)$('#no3d').hidden=false;
-hub=makeHub({S,put,list,esc,say,dur,day,pref,
+hub=makeHub({S,keep,put,list,esc,say,dur,day,pref,
  start(min,sub){pref.min=min;pref.sub=sub;keep();if(S.docs.brk){logBreak(S.docs.brk);put('brk',null)}offer=0;startStudy(min,sub)},
  state(){const t=T(),b=S.docs.brk;if(t)return{k:'t'+!!t.run,x:clock(Math.max(0,t.target*6e4-spent(t))),t:(t.run?'Studying':'Paused')+(t.sub?', '+t.sub:'')};if(guest||pets().some(a=>!a.done))return{k:'egg',x:'Egg ready to hatch',t:'Your study session is done.'};if(b)return{k:'brk',x:clock(Math.max(0,left())),t:'Break time'};return{k:'idle'}}});
 view();connect();extras();
