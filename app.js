@@ -20,7 +20,16 @@ const eggK=m=>EGGS.findLastIndex(e=>m>=e.min),eggFor=m=>EGGS[eggK(m)];
 const KEY='hatchfarm1';let S={docs:{},dirty:{}},pref={min:25,sub:'',brk:5,sound:'mix',voice:true},ready=false,col=null,busy=false;
 try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'));pref=Object.assign(pref,JSON.parse(localStorage.getItem(KEY+'p')||'{}'))}catch{}
 const UIS={pink:'#e0447f',red:'#cf2f2b',blue:'#2f6fd6',green:'#2f8a4c',black:'#17171a'},paintUI=()=>{const e=document.documentElement;UIS[pref.ui]&&pref.ui!='pink'?e.dataset.ui=pref.ui:delete e.dataset.ui};paintUI();
-const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'p',JSON.stringify(pref))}catch{}};
+/* A browser can hand back empty storage for a moment after a reload. So: never save "nothing" over a real save,
+   and keep a second copy in IndexedDB that is used whenever the first one comes up empty. */
+let blank=!Object.keys(S.docs).length&&!Object.keys(S.dirty).length,settled=!blank,noP=false;try{noP=!localStorage.getItem(KEY+'p')}catch{}
+const adopt=(s,p)=>{try{s=JSON.parse(s||'null');if(!s?.docs||!Object.keys(s.docs).length)return false;S.docs={...s.docs,...S.docs};S.dirty={...s.dirty,...S.dirty};if(p)pref=Object.assign(pref,JSON.parse(p));blank=false;return true}catch{return false}};
+const spare=(()=>{let d;const open=()=>d??=new Promise((y,n)=>{const q=indexedDB.open('hatchfarm-save',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>y(q.result);q.onerror=()=>n(q.error)});
+ return{put:v=>open().then(b=>{b.transaction('s','readwrite').objectStore('s').put(v,'save')}).catch(()=>{}),get:()=>Promise.race([open().then(b=>new Promise(y=>{const q=b.transaction('s').objectStore('s').get('save');q.onsuccess=()=>y(q.result);q.onerror=()=>y()})).catch(()=>{}),new Promise(y=>setTimeout(y,2500))])}})();
+const keep=()=>{if(!settled)return;try{if(blank)adopt(localStorage.getItem(KEY),localStorage.getItem(KEY+'p'));if(blank&&!Object.keys(S.docs).length&&!Object.keys(S.dirty).length){const b=JSON.stringify(pref);spare.put({p:b});return void localStorage.setItem(KEY+'p',b)}blank=false;const a=JSON.stringify(S),b=JSON.stringify(pref);spare.put({s:a,p:b});localStorage.setItem(KEY,a);localStorage.setItem(KEY+'p',b)}catch{}};
+/* settings come back too, even before there is a first animal. Nothing is written until this has looked */
+const restore=async()=>{if(settled)return;const v=await spare.get();try{let a=null,b=null;try{a=localStorage.getItem(KEY);b=localStorage.getItem(KEY+'p')}catch{}
+ if(!adopt(a,b)&&!adopt(v?.s,v?.p)&&noP&&(b||v?.p))pref=Object.assign(pref,JSON.parse(b||v.p))}catch{}settled=true;keep();paintUI()};
 const put=(id,o)=>{if(o)S.docs[id]=o;else delete S.docs[id];S.dirty[id]=Date.now()+Math.random();keep();flush()};
 async function flush(){
  if(!col||!ready||busy)return;busy=true;
@@ -33,6 +42,7 @@ const go=()=>{if(!ready){ready=true;flush();draw();hello()}};
 /* the very first time: make a character before anything else (never over a timer, a break or an egg) */
 const hello=()=>{if(S.docs.me||pref.made||T()||S.docs.brk||pets().some(a=>!a.done)||!/^(#study)?$/.test(location.hash))return;look.first=1;location.hash='me'};
 async function connect(){
+ await restore();
  if(!window.claude?.use)return go();
  const t=setTimeout(go,10000);
  try{const db=await claude.use('db'),u=await claude.use('user'),id=u&&await u.id();

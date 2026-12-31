@@ -5,7 +5,11 @@ const T=window.THREE,{SP,GD}=HF,V=(x,y,z)=>new T.Vector3(x,y,z),calm=matchMedia(
 const mat=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:38,specular:'#3a3a3a'}),skinM=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:10,specular:'#161616'}),glowM=T&&new T.MeshBasicMaterial({vertexColors:true});
 const cache={},geomOf=(k,f)=>cache[k]??=HF.geom(f());
 const mesh=(g,m=mat,sh=true)=>{const o=new T.Mesh(g,m);o.castShadow=sh;o.receiveShadow=sh;return o};
-const petMesh=id=>mesh(geomOf('a-'+id,SP[id].p));
+/* animals take a moment to sculpt, so a full farm fills in one animal at a time instead of freezing */
+const petGeo={},waitG={},none=T&&new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([],3));let pump=0;
+const petG=id=>{if(!petGeo[id]){petGeo[id]=HF.pet(id);for(const m of waitG[id]||[])m.geometry=petGeo[id];delete waitG[id]}return petGeo[id]};
+const pumpG=()=>{pump=0;const id=Object.keys(waitG)[0];if(!id)return;petG(id);if(Object.keys(waitG).length)pump=setTimeout(pumpG,30)};
+const petMesh=(id,now)=>{const m=mesh(now?petG(id):petGeo[id]||none,skinM);if(!now&&!petGeo[id]){(waitG[id]??=[]).push(m);pump||=setTimeout(pumpG,30)}return m};
 let R,scene,cam,out,room,sun,hemi,sky,you,legs,arms,eggG,sparks,lampL,roomKey='',fallP,fallK='';
 const P={x:0,z:-14,a:0,v:0,t:0},view={yaw:0,pitch:.42,look:V(0,1,0),pos:V(0,5,6)},keys={},pets=new Map,items=new Map,inside=new Map;
 let state={pets:[],items:[],room:'cabin',furn:[]},hatching=null,eggState={k:0,on:true,warm:false,ready:false};
@@ -13,10 +17,10 @@ const RAD=25;
 
 /* ---------- pictures for cards ---------- */
 let tR,tS,tC;const pics={};
-W.pic=(k,f)=>{if(!W.ok)return'';if(pics[k])return pics[k];
+W.pic=(k,f,pet)=>{if(!W.ok)return'';if(pics[k])return pics[k];
  try{if(!tR){tR=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});tR.setSize(240,240);tS=new T.Scene;tS.add(new T.HemisphereLight('#fff','#c8d4b0',.8));const l=new T.DirectionalLight('#fff',.45);l.position.set(-2,4,4);tS.add(l);tC=new T.PerspectiveCamera(26,1,.1,80)}
- const g=HF.geom(f()),o=mesh(g);g.computeBoundingSphere();const b=g.boundingSphere,d=b.radius/Math.sin(.227)*1.02;tC.position.copy(b.center).add(V(.42,.3,.86).normalize().multiplyScalar(d));tC.lookAt(b.center);tS.add(o);tR.render(tS,tC);tS.remove(o);g.dispose();return pics[k]=tR.domElement.toDataURL()}catch{return''}};
-W.petPic=id=>W.pic('a-'+id,SP[id].p);
+ const g=pet?petG(pet):HF.geom(f()),o=mesh(g,pet?skinM:mat);g.computeBoundingSphere();const b=g.boundingSphere,d=b.radius/Math.sin(.227)*1.02;tC.position.copy(b.center).add(V(.42,.3,.86).normalize().multiplyScalar(d));tC.lookAt(b.center);tS.add(o);tR.render(tS,tC);tS.remove(o);if(!pet)g.dispose();return pics[k]=tR.domElement.toDataURL()}catch{return''}};
+W.petPic=id=>W.pic('a-'+id,null,id);
 const flat=g=>[...g.s(),...(g.glow?g.glow():[]),...(g.spin?g.spin().map(p=>{p=p.slice();for(let i=0;i<3;i++)p[2+i]+=g.at[i];return p}):[])];
 W.itemPic=g=>W.pic('i-'+g.id,()=>g.pic?g.pic():flat(g));
 W.roomPic=r=>W.pic('r-'+r.id,()=>{const{B,Y}=HF;return[B(r.wall,0,1.5,-2,2.5,1.5,.05),B(r.wall,-2.5,1.5,0,.05,1.5,2),B(r.floor,0,-.05,0,2.55,.06,2.05),B(r.trim,0,1.75,-1.93,.95,.72,.03),B(r.sky,0,1.75,-1.9,.85,.62,.03),HF.S(r.hill,.2,1.2,-1.87,.6,.25,.02),B(r.low,0,.3,-1.93,2.5,.3,.03),B('#a8693c',0,.75,-.8,.9,.05,.4),B('#8a5430',0,.37,-.8,.75,.37,.3),Y('#d9573f',0,.03,.8,1.2,.02,.8),HF.S(r.lamp,.6,1.02,-.8,.2,.24,.2)]});
@@ -42,7 +46,7 @@ W.hatch=async(sp,k,step)=>{
  if(!W.ok){step(1);await wait(600);step(4);return}
  W.setEgg(k);hatching={s:0,t:0,rot:0};const c=eggG.crack,show=f=>c.geometry.setDrawRange(0,Math.floor(c.n*f)*c.per);
  await wait(1000);hatching.s=1;step(1);show(.18);await wait(1500);hatching.s=2;step(2);show(.5);await wait(1600);hatching.s=3;step(3);show(1);await wait(1500);
- hatching.s=4;hatching.t=0;show(0);const p=petMesh(sp);p.geometry.computeBoundingBox();const b=p.geometry.boundingBox;hatching.size=.72/Math.max(b.max.y,(b.max.x-b.min.x)*.8);p.position.y=.14;p.scale.setScalar(.01);eggG.add(p);hatching.pet=p;burst(SP[sp].r);step(4)};
+ hatching.s=4;hatching.t=0;show(0);const p=petMesh(sp,true);p.geometry.computeBoundingBox();const b=p.geometry.boundingBox;hatching.size=.72/Math.max(b.max.y,(b.max.x-b.min.x)*.8);p.position.y=.14;p.scale.setScalar(.01);eggG.add(p);hatching.pet=p;burst(SP[sp].r);step(4)};
 W.hatchEnd=()=>{if(!hatching)return;if(hatching.pet)eggG.remove(hatching.pet);const{e,a,b}=eggG;for(const h of[a,b]){h.position.set(0,0,0);h.rotation.set(0,0,0);h.visible=true}e.rotation.set(0,0,0);eggG.crack.geometry.setDrawRange(0,0);hatching=null};
 const bits=[];
 function spark(c,x,y,z,v,g=5,s=.05,life=1.3){if(bits.length>140)return;const m=new T.Mesh(cache.bit??=new T.SphereGeometry(1,7,5),cache['m'+c]??=new T.MeshBasicMaterial({color:c}));m.position.set(x,y,z);m.scale.setScalar(s);scene.add(m);bits.push({m,v,g,life,s})}

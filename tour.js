@@ -13,6 +13,7 @@ const TOURS={
  {n:1,go:'room',at:'#shopb',t:'Decorate your room',d:'Buy furniture and new room styles. Your animals can live in here too.'},
  {n:1,go:'room',at:'#meb',t:'Make your character look like you',d:'Hair, dye, piercings, tattoos and clothes, with vet and animal themes.'},
  {n:1,go:'animals',at:'nav a[href="#animals"]',t:'See all your animals',d:'Tap one to name it, or to move it to the farm, the house or the barn.'},
+ {n:2,go:'animals',at:'nav a[href="#animals"]',t:'The animals have a new look',d:'Every one was made again: softer, rounder and cuter.'},
  {n:1,go:'hub',at:'nav a[href="#hub"]',t:'The Study hub is optional',d:'Your lectures, questions, flashcards and tests live here. The game works fine without it.'},
  {n:1,go:'hub',at:'#cn',t:'Add a class',d:'Then open it and upload your lectures. The first time you open a lecture, I can show you around that too.'}],
  lecture:[
