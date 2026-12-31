@@ -52,7 +52,9 @@ const dur=m=>m<60?m+' min':Math.floor(m/60)+' hr'+(m%60?' '+m%60+' min':'');
 const nameOf=a=>a.name||SP[a.sp].n;
 
 /* ---------- sound and alerts ---------- */
-let ac;const tone=(f,at,l=.5,v=.14)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+l)};
+/* held: the person paused the sound from the lock screen or control centre, so leave it off */
+let held=false;const silent=()=>held||pref.sound=='off';
+let ac;const tone=(f,at,l=.5,v=.14)=>{if(!ac||silent())return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+l)};
 const wake=()=>{try{ac??=new(window.AudioContext||webkitAudioContext);ac.resume()}catch{}};
 const bell=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.18,.9,.2));
 /* One audio track exactly as long as what's left, ending in a chime. The device keeps
@@ -62,23 +64,28 @@ const RATE=8000;
 function chunk(kind){return chunks[kind]??=(()=>{const n=RATE*10,b=new Uint8Array(n);let a=0,c=0;for(let i=0;i<n;i++){if(kind=='rain'){const w=Math.random()*2-1;a+=.35*(w-a);c+=.02*(w-c);b[i]=128+Math.round(a*15+c*26+(Math.random()<.0008?(Math.random()-.5)*50:0))}else b[i]=128}return b})()}
 function chime(){return chunks.end??=(()=>{const n=RATE*9,b=new Uint8Array(n);for(let i=0;i<n;i++){let v=0;for(let r=0;r<3;r++)[523,659,784,1047].forEach((f,k)=>{const t=i/RATE-r*2.8-k*.2;if(t>0&&t<2)v+=Math.sin(6.2832*f*t)*Math.exp(-t*2.6)});b[i]=128+Math.max(-126,Math.min(126,v*62))}return b})()}
 function track(ms){
- stopTrack();if(pref.sound=='off'||ms<1500)return;
+ stopTrack();if(silent()||ms<1500)return;
  const n=Math.floor(ms/1000*RATE),c=chunk(pref.sound),e=chime(),parts=[];for(let k=0;k<Math.floor(n/c.length);k++)parts.push(c);parts.push(c.subarray(0,n%c.length),e);
  const h=new DataView(new ArrayBuffer(44)),L=n+e.length,w=(o,s)=>[...s].forEach((x,i)=>h.setUint8(o+i,x.charCodeAt(0)));
  w(0,'RIFF');h.setUint32(4,36+L,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,RATE,true);h.setUint32(28,RATE,true);h.setUint16(32,1,true);h.setUint16(34,8,true);w(36,'data');h.setUint32(40,L,true);
  trackURL=URL.createObjectURL(new Blob([h.buffer,...parts],{type:'audio/wav'}));player.src=trackURL;trackEnd=Date.now()+ms;player.play().catch(()=>{trackEnd=0});
  try{navigator.mediaSession.metadata=new MediaMetadata({title:S.docs.brk?'Break time':'Study time',artist:'Hatch farm'})}catch{}}
-function stopTrack(){player.pause();trackEnd=0;if(trackURL){URL.revokeObjectURL(trackURL);trackURL=''}}
+function stopTrack(){trackEnd=0;player.pause();if(trackURL){player.removeAttribute('src');player.load();URL.revokeObjectURL(trackURL);trackURL=''}}
+player.addEventListener('pause',()=>{if(player.paused&&trackEnd&&!player.ended&&Date.now()<trackEnd){held=true;trackEnd=0;soundBtn()}});
+function hush(){stopTrack();clearInterval(breakOver.i);try{speechSynthesis.cancel()}catch{}try{tts?.stop()}catch{}}
+/* the one place sound is switched: Off means no rain, no chimes and no voice */
+function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();if(v=='off')hush();else if(left()>1500)track(left());if($('#snd'))$('#snd').value=v;soundBtn()}
+function soundBtn(){const o=silent(),b=$('#mute');b.setAttribute('aria-pressed',!o);b.setAttribute('aria-label',o?'Sound is off, turn it on':'Sound is on, turn it off');b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h4L12 5v14l-5-4.500H3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${o?'<path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>':'<path d="M16 9q2.600 3 0 6M19 6.500q5 5.500 0 11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'}</svg><span>Sound ${o?'off':'on'}</span>`}
 const left=()=>{const t=S.docs.timer,b=S.docs.brk;return t?t.run?t.target*6e4-spent(t):0:b?b.start+b.len*6e4-Date.now():0};
 /* browsers only allow sound after a touch, so a reloaded page picks the track up at the next one */
-addEventListener('pointerdown',()=>{wake();if(player.paused&&left()>1500)track(left())},true);
+addEventListener('pointerdown',()=>{wake();if(player.paused&&!silent()&&left()>1500)track(left())},true);
 let desk,tts;
 async function alertUser(msg){
  if(!(trackEnd&&!player.paused))bell();
  say(msg);
  try{if(desk?.notification)await desk.notification.show({body:msg})}catch{}
  try{if('Notification'in window&&Notification.permission=='granted'){const r=await navigator.serviceWorker?.getRegistration?.();r?r.showNotification('Hatch farm',{body:msg,icon:'icon.png'}):new Notification('Hatch farm',{body:msg})}}catch{}
- if(pref.voice)setTimeout(()=>{if(tts)tts.speak(msg,{language:'en'}).catch(()=>{});else try{speechSynthesis.speak(new SpeechSynthesisUtterance(msg))}catch{}},2600)}
+ if(pref.voice&&!silent())setTimeout(()=>{if(silent())return;if(tts)tts.speak(msg,{language:'en'}).catch(()=>{});else try{speechSynthesis.speak(new SpeechSynthesisUtterance(msg))}catch{}},2600)}
 async function extras(){
  if(window.claude?.use){[desk,tts]=await Promise.all([claude.use('desktop').catch(()=>null),claude.use('tts').catch(()=>null)]);
   if(desk?.app)try{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#69b53e';x.fillRect(0,0,256,256);x.fillStyle='#ffe27a';x.beginPath();x.ellipse(128,138,68,88,0,0,7);x.fill();x.fillStyle='#ef8f3a';for(const p of[[105,95],[150,125],[100,150],[145,180]]){x.beginPath();x.arc(p[0],p[1],14,0,7);x.fill()}desk.app.dock.setIcon(c.toDataURL())}catch{}}
@@ -108,10 +115,10 @@ function stats(){
  return(by[day()]?dur(by[day()])+' studied today':'Nothing studied yet today')+(n?`, ${n}-day streak`:'')}
 let phase='',asking=false,offer=0,hatchId='';
 const alerts=()=>{const np='Notification'in window&&Notification.permission=='default'&&!window.claude?.use;
- return`<details id="al"><summary>Sound and alerts</summary><label for="snd">Sound while the timer runs</label><select id="snd"><option value="rain">Soft rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off</option></select><p class="soft">Rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
+ return`<details id="al"><summary>Sound and alerts</summary><label for="snd">Sound while the timer runs</label><select id="snd"><option value="rain">Soft rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select><p class="soft">Rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
 function wireAlerts(){const s=$('#snd');if(!s)return;s.value=pref.sound;$('#vo').checked=pref.voice;
- s.onchange=()=>{pref.sound=s.value;keep();left()>1500?track(left()):stopTrack()};$('#vo').onchange=e=>{pref.voice=e.target.checked;keep()};
- $('#test').onclick=()=>{wake();alertUser('This is what an alert sounds like.')};
+ s.onchange=()=>setSound(s.value);$('#vo').onchange=e=>{pref.voice=e.target.checked;keep()};
+ $('#test').onclick=()=>{wake();silent()?say('Sound is off. Turn it on to hear the alert.'):alertUser('This is what an alert sounds like.')};
  if($('#ask'))$('#ask').onclick=()=>Notification.requestPermission().then(()=>study(true));
  desk?.install?.state().then(v=>{const b=$('#inst');if(!b||desk.fs)return;b.hidden=v!='available';b.onclick=()=>desk.install.request().catch(()=>{})}).catch(()=>{});
  if(desk?.notification)desk.permissions.state('notifications').then(v=>{const b=$('#inst');if(b&&v=='prompt'){b.hidden=false;b.textContent='Allow notifications';b.onclick=()=>desk.permissions.request(['notifications']).then(()=>b.hidden=true).catch(()=>{})}}).catch(()=>{})}
@@ -125,7 +132,7 @@ function study(force){
   (asking?`<p><b>${m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">Stop now</button></div>`
   :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button></div>`+alerts());
   if(asking){$('#no').onclick=()=>{asking=false;study()};$('#yes').onclick=()=>{asking=false;const x=T();if(x)finish(Math.min(x.target,Math.floor(spent(x)/6e4)),true)}}
-  else{$('#pp').onclick=()=>{wake();const x=T();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();study()};$('#stop').onclick=()=>{asking=true;study()}}
+  else{$('#pp').onclick=()=>{wake();const x=T();held=false;soundBtn();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();study()};$('#stop').onclick=()=>{asking=true;study()}}
  }else if(egg){W.setEgg(eggK(egg.min),{ready:true});
   Q.innerHTML=`<h2>Your ${eggFor(egg.min).name} is ready</h2><p>${egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
   $('#open').onclick=()=>hatch(egg.id)
@@ -135,7 +142,7 @@ function study(force){
  }else if(offer){W.setEgg(0,{on:false});
   Q.innerHTML=`<h2>Take a break?</h2><p>You earned one.</p><div class="chips c4">${[5,10,15,20].map(m=>`<button data-b="${m}" aria-pressed="${m==offer}">${m} min</button>`).join('')}</div><div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button></div>`;
   Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{offer=+x.dataset.b;study()});
-  $('#sb').onclick=()=>{wake();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
+  $('#sb').onclick=()=>{wake();held=false;soundBtn();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
  }else{
   Q.innerHTML=`<h2>Pick a study time</h2><div><div class="len"><b id="mm"></b><span class="soft" id="en"></span></div><input type="range" id="len" min="5" max="180" step="5" value="${pref.min}" aria-label="Study length in minutes"><div class="chips">${[15,25,45,60,90,120].map(m=>`<button data-m="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div>
   <div><b>What could hatch</b><div class="bar" id="bar">${RAR.map((r,i)=>`<i class="r${i}"></i>`).join('')}</div><div class="odds" id="odds"></div></div>
@@ -148,13 +155,15 @@ function study(force){
   set(pref.min);$('#len').oninput=e=>set(+e.target.value);
   Q.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>set(+b.dataset.m));
   $('#sub').oninput=e=>{pref.sub=e.target.value;keep()};
-  $('#start').onclick=()=>{wake();const n=Date.now();put('timer',{t:'t',start:n,target:pref.min,acc:0,run:n,sub:pref.sub.trim()});track(left());study()};
+  $('#start').onclick=()=>{wake();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:pref.min,acc:0,run:n,sub:pref.sub.trim()});track(left());study()};
   if($('#gift'))$('#gift').onclick=()=>{wake();put('a0',{t:'a',sp:pick(5,Date.now()),min:0,at:Date.now(),sub:'',name:'',done:false});hatch('a0')}
  }
  wireAlerts();tick();fit()}
 let flash=0;
 function tick(){
  const t=T(),b=S.docs.brk,pill=$('#pill');let txt='',f=0;
+ /* never let a track outlive its timer */
+ if(trackEnd&&left()<=0&&trackEnd-Date.now()>3000)stopTrack();
  if(t){const l=t.target*6e4-spent(t);if(l<=0&&ready)return finish(t.target);txt=clock(Math.max(0,l));f=1-l/t.target/6e4}
  else if(b){const l=b.start+b.len*6e4-Date.now();if(l<=0){txt='00:00';f=1;if(ready&&!$('#over').open)breakOver(-l)}else{txt=clock(l);f=1-l/b.len/6e4}}
  if($('#left')&&txt){$('#left').textContent=txt;$('#arc').style.width=f*100+'%'}
@@ -169,6 +178,7 @@ function breakOver(late){
  let n=0;clearInterval(breakOver.i);breakOver.i=setInterval(()=>{if(!D.open||++n>5)return clearInterval(breakOver.i);bell()},15000);
  $('#back').onclick=()=>{D.close();stopTrack();put('brk',null);location.hash='study';view()};
  $('#more').onclick=()=>{D.close();put('brk',{t:'b',start:Date.now(),len:5});track(left());draw()}}
+$('#mute').onclick=()=>{wake();if(silent()){setSound(pref.last&&pref.last!='off'?pref.last:'rain');say('Sound is on.')}else{setSound('off');say('Sound is off. You’ll still see a pop-up when time is up.')}};
 $('#over').addEventListener('cancel',e=>e.preventDefault());
 
 /* ---------- hatching ---------- */
@@ -244,7 +254,7 @@ addEventListener('hashchange',view);addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());
 new MutationObserver(()=>W.theme()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-new ResizeObserver(fit).observe($('#panel'));
+new ResizeObserver(fit).observe($('#panel'));soundBtn();
 player.onended=()=>tick();
 W.init($('#gl'));if(!W.ok)$('#no3d').hidden=false;
 view();connect();extras();

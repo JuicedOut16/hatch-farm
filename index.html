@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <title>Hatch farm</title>
-<meta name="claude:search" content="A cozy 3D study timer game. Set a focus timer in a study room, and when it ends an egg hatches into an animal that roams a farm you can walk around. Longer sessions give better odds of rare animals, study minutes buy farm buildings, study rooms and furniture, and a chime says when a break is over. Bright cartoon style with 38 animals to collect. Similar to Forest or a pomodoro pet game.">
+<meta name="claude:search" content="A cozy 3D study timer game. Set a focus timer in a study room, and when it ends an egg hatches into an animal that roams a farm you can walk around. Longer sessions give better odds of rare animals, study minutes buy farm buildings, study rooms and furniture, and a chime says when a break is over. Pink, bow-trimmed cartoon style with 38 animals to collect. Similar to Forest or a pomodoro pet game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hatch farm"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@700;800&family=Nunito:wght@500;700;900&display=swap">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hatch farm"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Nunito:wght@500;700;900&display=swap">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications"]}</script>
 <style>
 :root{color-scheme:light dark;
---panel:light-dark(#fffdf4,#17283a);--ink:light-dark(#22331a,#f1f5e6);--soft:light-dark(#58684c,#b4c3bd);--line:light-dark(#dfe5cc,#34495c);--well:light-dark(#eef3dc,#20364b);
---red:#d13a2b;--redd:#9c2519;
---c0:light-dark(#6e7d52,#a9bb86);--c1:light-dark(#12806f,#4fcdb6);--c2:light-dark(#2566c8,#7fb0ff);--c3:light-dark(#b02a8c,#f08ad2);--c4:light-dark(#b35c00,#ffbe4a)}
+--panel:light-dark(#fff6fa,#3b1a31);--ink:light-dark(#52203f,#ffeaf3);--soft:light-dark(#87506d,#e3b3ca);--line:light-dark(#f9cade,#6b3a59);--well:light-dark(#ffe1ec,#552a48);--dot:light-dark(#ffe9f1,#442039);
+--red:#d42f72;--redd:#9c1c50;--rim:light-dark(#ffb3cf,#8a4a70);
+--c0:light-dark(#66753d,#b9cc90);--c1:light-dark(#0f7a6b,#62d8c2);--c2:light-dark(#2560bd,#93bcff);--c3:light-dark(#8237b8,#d5a3ff);--c4:light-dark(#a85400,#ffc65c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:light-dark(#d6f3ee,#1a1626);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
-h1,h2,h3{font-family:Grandstander,Nunito,sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+body{margin:0;background:light-dark(#ffe3ee,#1a1626);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+h1,h2,h3{font-family:'Mochiy Pop One',Nunito,sans-serif;font-weight:400;line-height:1.15;margin:0;text-wrap:balance}
 p{margin:0}
 button,input,select{font:inherit;color:inherit}
 button,.btn{cursor:pointer;min-height:44px;border:0;border-radius:14px;padding:8px 18px;font-weight:700;background:var(--well);text-decoration:none;color:inherit;touch-action:manipulation}
@@ -83,11 +83,33 @@ dialog::backdrop{background:rgba(8,20,30,.55)}dialog h2{font-size:34px}
 #panel{inset:auto 0 0;transform:none;width:100%;max-height:56%;border-radius:26px 26px 0 0;padding:18px 16px 20px;gap:12px}
 #joy{left:14px;width:108px;height:108px}#acts{bottom:calc(150px + var(--up,0px));max-width:92%}#shopb{right:14px}#book{padding-top:80px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* pink and bows */
+button,.btn{border-radius:999px}
+.go{box-shadow:0 5px 0 var(--redd),inset 0 3px 0 rgba(255,255,255,.35)}
+header h1,nav,#panel,#shop,dialog,#mute,#shopb,#tips,#away{border:3px solid var(--rim)}
+header h1{font-size:20px;padding:12px 18px;border-radius:999px;color:var(--red)}:root[data-theme=dark] header h1{color:#ff9fc6}
+nav{border-radius:999px}nav a{border-radius:999px;padding:7px 13px;display:flex;align-items:center;gap:6px}nav svg{width:19px;height:19px;flex:none}
+nav a[aria-current],.chips [aria-pressed=true]{background:var(--red);color:#fff}
+#right{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#mute{background:var(--panel);display:flex;align-items:center;gap:7px;padding:6px 15px;min-height:58px}#mute svg{width:23px;height:23px}#mute[aria-pressed=false]{background:var(--ink);color:var(--panel)}
+#panel,#shop,dialog{background:radial-gradient(var(--dot) 5px,transparent 5.5px) 0 0/28px 28px,var(--panel)}
+#panel{border-radius:34px}#shop{border-radius:34px 34px 0 0;border-bottom:0}dialog{border-radius:34px}
+#panel::before,dialog::before{content:"";display:block;width:84px;height:47px;margin:-4px auto -4px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 56'%3E%3Cpath d='M44 34Q30 50 24 54Q38 54 48 38ZM56 34Q70 50 76 54Q62 54 52 38Z' fill='%23e0508a'/%3E%3Cpath d='M50 26C38 6 12 0 8 8C4 18 6 36 12 42C20 46 40 38 50 28C60 38 80 46 88 42C94 36 96 18 92 8C88 0 62 6 50 26Z' fill='%23ff8fb8'/%3E%3Cpath d='M46 26Q26 16 16 22M46 29Q30 30 20 36M54 26Q74 16 84 22M54 29Q70 30 80 36' stroke='%23e0508a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Crect x='41' y='17' width='18' height='20' rx='8' fill='%23e0508a'/%3E%3Cellipse cx='47' cy='23' rx='3' ry='4' fill='%23ffc2d9'/%3E%3C/svg%3E") center/contain no-repeat}
+#panel h2,#panel .big,#panel .tag{text-align:center}#panel h2{font-size:24px}#panel .huge{font-size:32px}#panel>.row{justify-content:center}
+#shop h2{font-size:21px}#shop h3,#book h3{font-size:18px}#book h2{font-size:28px}dialog h2{font-size:28px}
+#book{background:radial-gradient(var(--dot) 7px,transparent 7.5px) 0 0/40px 40px,var(--panel)}
+.card,.goods button{border-radius:26px;border:3px solid transparent}button.card{border-color:var(--rim)}
+input[type=text],select{border-radius:22px;background:light-dark(#fff,#2c1225)}
+.bar,.prog{height:18px;border-radius:12px;border:3px solid var(--rim)}.prog i{border-radius:12px;background:linear-gradient(90deg,#ff9cc0,var(--red))}
+#joy{background:rgba(244,120,168,.45)}#joy i{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='%23f279a6'%3E%3Cellipse cx='20' cy='26' rx='9' ry='7.500'/%3E%3Cellipse cx='8' cy='18' rx='4' ry='5'/%3E%3Cellipse cx='32' cy='18' rx='4' ry='5'/%3E%3Cellipse cx='15' cy='10' rx='4' ry='5.500'/%3E%3Cellipse cx='25' cy='10' rx='4' ry='5.500'/%3E%3C/g%3E%3C/svg%3E") center/34px no-repeat}
+#say{border-radius:999px;background:#52203f;color:#fff}
+@media(max-width:760px){header{gap:6px}nav a{padding:7px 9px;gap:4px}#mute{min-height:52px;padding:6px 13px}#mute span{display:none}#panel{border-radius:34px 34px 0 0;border-bottom:0;padding-top:10px}#panel::before{width:62px;height:35px;margin:0 auto -6px}}
+@media(max-width:430px){nav a svg{display:none}}
 </style>
 </head>
 <body>
 <canvas id="gl" aria-label="Your farm and study room in 3D"></canvas>
-<header><h1>Hatch farm</h1><nav aria-label="Views"><a href="#study">Study</a><a href="#room">Room</a><a href="#farm">Farm</a><a href="#animals">Animals</a></nav></header>
+<header><h1>Hatch farm</h1><div id="right"><nav aria-label="Views"><a href="#study"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d='M4 5q4-2 8 1q4-3 8-1v14q-4-2-8 1q-4-3-8-1Z'/></svg>Study</a><a href="#room"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d='M3 12L12 4l9 8v8H3Z'/></svg>Room</a><a href="#farm"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d='M12 3a7 7 0 0 1 2 13v5h-4v-5A7 7 0 0 1 12 3Z'/></svg>Farm</a><a href="#animals"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d='M12 11q6 3 5 7q-2 3-5 1q-3 2-5-1q-1-4 5-7Z'/><circle cx='5' cy='11' r='2.300'/><circle cx='19' cy='11' r='2.300'/><circle cx='9' cy='6' r='2.400'/><circle cx='15' cy='6' r='2.400'/></svg>Animals</a></nav><button id="mute"></button></div></header>
 <a id="pill" href="#study" hidden></a>
 <div id="panel"><h2>Waking up the farm</h2></div>
 <div id="walk" hidden><div id="tips">Stick or arrow keys to walk, drag to look around</div><div id="joy" aria-hidden="true"><i></i></div><div id="acts"><button id="act" class="go" hidden></button><button id="away" hidden>Put away</button></div><button id="shopb">Build</button></div>
