@@ -54,6 +54,12 @@ const nameOf=a=>a.name||SP[a.sp].n;
 /* ---------- sound and alerts ---------- */
 /* held: the person paused the sound from the lock screen or control centre, so leave it off */
 let held=false;const silent=()=>held||pref.sound=='off';
+/* '' = not offered here, else default, granted or denied */
+const perm=()=>'Notification'in window&&!window.claude?.use?Notification.permission:'';
+const askPerm=()=>{if(perm()!='default')return;try{Promise.resolve(Notification.requestPermission()).then(()=>{if(player.paused&&canTrack()&&left()>1500)track(left());if(!T())study(true)}).catch(()=>{})}catch{}};
+/* with sound off, a track of pure silence still keeps the app awake so a notification can appear */
+const canTrack=()=>!held&&(pref.sound!='off'||perm()=='granted');
+try{navigator.audioSession.type='playback'}catch{}
 let ac;const tone=(f,at,l=.5,v=.14)=>{if(!ac||silent())return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+l);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+l)};
 const wake=()=>{try{ac??=new(window.AudioContext||webkitAudioContext);ac.resume()}catch{}};
 const bell=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.18,.9,.2));
@@ -64,8 +70,8 @@ const RATE=8000;
 function chunk(kind){return chunks[kind]??=(()=>{const n=RATE*10,b=new Uint8Array(n);let a=0,c=0;for(let i=0;i<n;i++){if(kind=='rain'){const w=Math.random()*2-1;a+=.35*(w-a);c+=.02*(w-c);b[i]=128+Math.round(a*15+c*26+(Math.random()<.0008?(Math.random()-.5)*50:0))}else b[i]=128}return b})()}
 function chime(){return chunks.end??=(()=>{const n=RATE*9,b=new Uint8Array(n);for(let i=0;i<n;i++){let v=0;for(let r=0;r<3;r++)[523,659,784,1047].forEach((f,k)=>{const t=i/RATE-r*2.8-k*.2;if(t>0&&t<2)v+=Math.sin(6.2832*f*t)*Math.exp(-t*2.6)});b[i]=128+Math.max(-126,Math.min(126,v*62))}return b})()}
 function track(ms){
- stopTrack();if(silent()||ms<1500)return;
- const n=Math.floor(ms/1000*RATE),c=chunk(pref.sound),e=chime(),parts=[];for(let k=0;k<Math.floor(n/c.length);k++)parts.push(c);parts.push(c.subarray(0,n%c.length),e);
+ stopTrack();if(!canTrack()||ms<1500)return;const mute=pref.sound=='off';
+ const n=Math.floor(ms/1000*RATE),c=chunk(mute?'quiet':pref.sound),e=mute?chunk('quiet'):chime(),parts=[];for(let k=0;k<Math.floor(n/c.length);k++)parts.push(c);parts.push(c.subarray(0,n%c.length),e);
  const h=new DataView(new ArrayBuffer(44)),L=n+e.length,w=(o,s)=>[...s].forEach((x,i)=>h.setUint8(o+i,x.charCodeAt(0)));
  w(0,'RIFF');h.setUint32(4,36+L,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,RATE,true);h.setUint32(28,RATE,true);h.setUint16(32,1,true);h.setUint16(34,8,true);w(36,'data');h.setUint32(40,L,true);
  trackURL=URL.createObjectURL(new Blob([h.buffer,...parts],{type:'audio/wav'}));player.src=trackURL;trackEnd=Date.now()+ms;player.play().catch(()=>{trackEnd=0});
@@ -74,11 +80,11 @@ function stopTrack(){trackEnd=0;player.pause();if(trackURL){player.removeAttribu
 player.addEventListener('pause',()=>{if(player.paused&&trackEnd&&!player.ended&&Date.now()<trackEnd){held=true;trackEnd=0;soundBtn()}});
 function hush(){stopTrack();clearInterval(breakOver.i);try{speechSynthesis.cancel()}catch{}try{tts?.stop()}catch{}}
 /* the one place sound is switched: Off means no rain, no chimes and no voice */
-function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();if(v=='off')hush();else if(left()>1500)track(left());if($('#snd'))$('#snd').value=v;soundBtn()}
+function setSound(v){held=false;if(v!='off')pref.last=v;pref.sound=v;keep();if(v=='off')hush();if(left()>1500)track(left());if($('#snd'))$('#snd').value=v;soundBtn()}
 function soundBtn(){const o=silent(),b=$('#mute');b.setAttribute('aria-pressed',!o);b.setAttribute('aria-label',o?'Sound is off, turn it on':'Sound is on, turn it off');b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h4L12 5v14l-5-4.500H3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${o?'<path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>':'<path d="M16 9q2.600 3 0 6M19 6.500q5 5.500 0 11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'}</svg><span>Sound ${o?'off':'on'}</span>`}
 const left=()=>{const t=S.docs.timer,b=S.docs.brk;return t?t.run?t.target*6e4-spent(t):0:b?b.start+b.len*6e4-Date.now():0};
 /* browsers only allow sound after a touch, so a reloaded page picks the track up at the next one */
-addEventListener('pointerdown',()=>{wake();if(player.paused&&!silent()&&left()>1500)track(left())},true);
+addEventListener('pointerdown',()=>{wake();if(player.paused&&canTrack()&&left()>1500)track(left())},true);
 let desk,tts;
 async function alertUser(msg){
  if(!(trackEnd&&!player.paused))bell();
@@ -101,6 +107,7 @@ function pick(min,seed){
  return c[Math.floor(r()*c.length)]}
 function finish(min,early){
  const t=T();if(!t)return;
+ if(t.test){put('timer',null);if(early)stopTrack();else{guest={sp:pick(pref.min,Date.now()),min:pref.min,done:false,test:true};alertUser('Test timer is done. Your test egg is ready to hatch.')}draw();return}
  if(min>=5)put('a'+t.start,{t:'a',sp:pick(min,t.start),min,at:Date.now(),sub:t.sub||'',name:'',done:false});
  put('timer',null);
  if(early)stopTrack();
@@ -114,40 +121,46 @@ function stats(){
  const d=new Date;let n=0;if(!by[day(d)])d.setDate(d.getDate()-1);while(by[day(d)]){n++;d.setDate(d.getDate()-1)}
  return(by[day()]?dur(by[day()])+' studied today':'Nothing studied yet today')+(n?`, ${n}-day streak`:'')}
 let phase='',asking=false,offer=0,hatchId='';
-const alerts=()=>{const np='Notification'in window&&Notification.permission=='default'&&!window.claude?.use;
- return`<details id="al"><summary>Sound and alerts</summary><label for="snd">Sound while the timer runs</label><select id="snd"><option value="rain">Soft rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select><p class="soft">Rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
+/* a practice run: same timer, alert and hatch, but the animal only visits and nothing is saved */
+let guest=null;const TEST=20;
+function startTest(){wake();held=false;soundBtn();askPerm();const n=Date.now();put('timer',{t:'t',start:n,target:TEST/60,acc:0,run:n,sub:'',test:true});track(left());study()}
+function testBreak(){wake();held=false;soundBtn();put('brk',{t:'b',start:Date.now(),len:TEST/60,test:true});track(left());study()}
+const notes=()=>({granted:'Notifications are on.',denied:'Notifications are blocked. On an iPad, turn them on in Settings, Notifications, Hatch farm.',default:'Notifications are not turned on yet.'}[perm()]||(window.claude?.use?'':'To get notifications on an iPad, open Hatch farm from its Home Screen icon.'));
+const bellBtn=()=>perm()=='default'?'<button id="ask2">Turn on notifications</button>':'';
+const alerts=()=>{const np=perm()=='default';
+ return`<details id="al"><summary>Sound and alerts</summary><label for="snd">Sound while the timer runs</label><select id="snd"><option value="rain">Soft rain</option><option value="quiet">Silent, but still chime</option><option value="off">Off, no sound at all</option></select><p class="soft">Rain and silent keep going while you use other apps, then chime when time is up. They may pause other music.</p><label class="row chk"><input type="checkbox" id="vo">Say it out loud too</label><p class="soft">${notes()}</p><div class="row">${np?'<button id="ask">Turn on notifications</button>':''}<button id="inst" hidden>Install app for notifications</button><button id="test">Test the alert</button></div></details>`};
 function wireAlerts(){const s=$('#snd');if(!s)return;s.value=pref.sound;$('#vo').checked=pref.voice;
  s.onchange=()=>setSound(s.value);$('#vo').onchange=e=>{pref.voice=e.target.checked;keep()};
  $('#test').onclick=()=>{wake();silent()?say('Sound is off. Turn it on to hear the alert.'):alertUser('This is what an alert sounds like.')};
- if($('#ask'))$('#ask').onclick=()=>Notification.requestPermission().then(()=>study(true));
+ for(const q of['#ask','#ask2'])if($(q))$(q).onclick=askPerm;
  desk?.install?.state().then(v=>{const b=$('#inst');if(!b||desk.fs)return;b.hidden=v!='available';b.onclick=()=>desk.install.request().catch(()=>{})}).catch(()=>{});
  if(desk?.notification)desk.permissions.state('notifications').then(v=>{const b=$('#inst');if(b&&v=='prompt'){b.hidden=false;b.textContent='Allow notifications';b.onclick=()=>desk.permissions.request(['notifications']).then(()=>b.hidden=true).catch(()=>{})}}).catch(()=>{})}
 function study(force){
  if(hatchId)return;
- const t=T(),b=S.docs.brk,egg=pets().find(a=>!a.done&&SP[a.sp]);
+ const t=T(),b=S.docs.brk,egg=guest?{...guest,id:'test'}:pets().find(a=>!a.done&&SP[a.sp]);
  const ph=t?'t'+t.start+!!t.run+asking:egg?'e'+egg.id:b?'b'+b.start:offer?'o'+offer:'s'+!pets().length+ready;
  if(ph===phase&&!force)return;phase=ph;const Q=$('#panel');
- if(t){W.setEgg(eggK(t.target),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
-  Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.sub?esc(t.sub)+', ':''}${dur(t.target)} for a ${eggFor(t.target).name}</p>`+
-  (asking?`<p><b>${m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">Stop now</button></div>`
+ if(t){W.setEgg(eggK(t.test?pref.min:t.target),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
+  Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.test?'This is a test. Switch to another app now and wait for the alert.':(t.sub?esc(t.sub)+', ':'')+dur(t.target)+' for a '+eggFor(t.target).name}</p>`+
+  (asking?`<p><b>${t.test?'Stop the test?':m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">Stop now</button></div>`
   :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button></div>`+alerts());
   if(asking){$('#no').onclick=()=>{asking=false;study()};$('#yes').onclick=()=>{asking=false;const x=T();if(x)finish(Math.min(x.target,Math.floor(spent(x)/6e4)),true)}}
   else{$('#pp').onclick=()=>{wake();const x=T();held=false;soundBtn();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();study()};$('#stop').onclick=()=>{asking=true;study()}}
  }else if(egg){W.setEgg(eggK(egg.min),{ready:true});
-  Q.innerHTML=`<h2>Your ${eggFor(egg.min).name} is ready</h2><p>${egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
+  Q.innerHTML=`<h2>Your ${egg.test?'test egg':eggFor(egg.min).name} is ready</h2><p>${egg.test?'Did you get the alert? ':egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
   $('#open').onclick=()=>hatch(egg.id)
  }else if(b){W.setEgg(0,{on:false});
-  Q.innerHTML=`<h2>Break time</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">Stretch, get some water, say hi to your animals. You'll hear a chime when it's over.</p><div class="row"><a class="btn go" href="#farm">Walk the farm</a><button id="endb">End break</button></div>`+alerts();
+  Q.innerHTML=`<h2>Break time</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${b.test?'This is a test. Switch to another app now and wait for the alert.':'Stretch, get some water, say hi to your animals. I’ll tell you when it’s over.'}</p><div class="row"><a class="btn go" href="#farm">Walk the farm</a><button id="endb">End break</button></div>`+alerts();
   $('#endb').onclick=()=>{put('brk',null);stopTrack();study()}
  }else if(offer){W.setEgg(0,{on:false});
-  Q.innerHTML=`<h2>Take a break?</h2><p>You earned one.</p><div class="chips c4">${[5,10,15,20].map(m=>`<button data-b="${m}" aria-pressed="${m==offer}">${m} min</button>`).join('')}</div><div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button></div>`;
+  Q.innerHTML=`<h2>Take a break?</h2><p style="text-align:center">You earned one.</p><div class="chips c4">${[5,10,15,20].map(m=>`<button data-b="${m}" aria-pressed="${m==offer}">${m} min</button>`).join('')}</div><div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button>${bellBtn()}</div>`;if($('#ask2'))$('#ask2').onclick=askPerm;
   Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{offer=+x.dataset.b;study()});
-  $('#sb').onclick=()=>{wake();held=false;soundBtn();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
+  $('#sb').onclick=()=>{wake();askPerm();held=false;soundBtn();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
  }else{
   Q.innerHTML=`<h2>Pick a study time</h2><div><div class="len"><b id="mm"></b><span class="soft" id="en"></span></div><input type="range" id="len" min="5" max="180" step="5" value="${pref.min}" aria-label="Study length in minutes"><div class="chips">${[15,25,45,60,90,120].map(m=>`<button data-m="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div>
   <div><b>What could hatch</b><div class="bar" id="bar">${RAR.map((r,i)=>`<i class="r${i}"></i>`).join('')}</div><div class="odds" id="odds"></div></div>
   <label>What are you studying?<input type="text" id="sub" maxlength="40" placeholder="Optional" value="${esc(pref.sub)}"></label>
-  <div class="row"><button class="go" id="start">Start studying</button>${!pets().length&&ready?'<button id="gift">Hatch a free starter egg</button>':''}</div><p class="soft">${stats()}</p>`+alerts();
+  <div class="row"><button class="go" id="start">Start studying</button>${!pets().length&&ready?'<button id="gift">Hatch a free starter egg</button>':''}${bellBtn()}<button id="try">Try a 20-second test</button></div><p class="soft">${stats()}</p>`+alerts();
   const set=m=>{pref.min=m;keep();const e=eggFor(m);$('#len').value=m;$('#mm').textContent=dur(m);$('#en').textContent=e.name;W.setEgg(eggK(m));
    Q.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m==m));
    $('#bar').querySelectorAll('i').forEach((b,i)=>{b.style.width=e.o[i]+'%';b.hidden=!e.o[i]});
@@ -155,7 +168,8 @@ function study(force){
   set(pref.min);$('#len').oninput=e=>set(+e.target.value);
   Q.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>set(+b.dataset.m));
   $('#sub').oninput=e=>{pref.sub=e.target.value;keep()};
-  $('#start').onclick=()=>{wake();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:pref.min,acc:0,run:n,sub:pref.sub.trim()});track(left());study()};
+  $('#start').onclick=()=>{wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:pref.min,acc:0,run:n,sub:pref.sub.trim()});track(left());study()};
+  $('#try').onclick=startTest;
   if($('#gift'))$('#gift').onclick=()=>{wake();put('a0',{t:'a',sp:pick(5,Date.now()),min:0,at:Date.now(),sub:'',name:'',done:false});hatch('a0')}
  }
  wireAlerts();tick();fit()}
@@ -167,14 +181,14 @@ function tick(){
  if(t){const l=t.target*6e4-spent(t);if(l<=0&&ready)return finish(t.target);txt=clock(Math.max(0,l));f=1-l/t.target/6e4}
  else if(b){const l=b.start+b.len*6e4-Date.now();if(l<=0){txt='00:00';f=1;if(ready&&!$('#over').open)breakOver(-l)}else{txt=clock(l);f=1-l/b.len/6e4}}
  if($('#left')&&txt){$('#left').textContent=txt;$('#arc').style.width=f*100+'%'}
- const egg=!t&&pets().some(a=>!a.done);
+ const egg=!t&&(guest||pets().some(a=>!a.done));
  pill.hidden=view.v=='study'||!(txt||egg);pill.textContent=t?(t.run?'Studying ':'Paused ')+txt:egg?'Egg ready to hatch':'Break '+txt;
  document.title=$('#over').open&&(flash^=1)?'Break is over':t?txt+(t.run?'':' paused'):egg?'Egg ready to hatch':b?'Break '+txt:'Hatch farm'}
 
 /* ---------- break over ---------- */
 function breakOver(late){
- if(late>36e5){put('brk',null);return}
- const D=$('#over');D.showModal();alertUser('Break is over. Time to get back to studying.');
+ const test=S.docs.brk?.test;if(late>36e5){put('brk',null);return}
+ const D=$('#over');D.showModal();$('#oh').textContent=test?'Test worked':'Break’s over';$('#over p').textContent=test?'This is what you’ll see when a real break ends.':'Your desk is ready and there’s a new egg waiting.';$('#back').textContent=test?'Got it':'Back to studying';$('#more').hidden=!!test;alertUser(test?'Test break is over. Break alerts are working.':'Break is over. Time to get back to studying.');
  let n=0;clearInterval(breakOver.i);breakOver.i=setInterval(()=>{if(!D.open||++n>5)return clearInterval(breakOver.i);bell()},15000);
  $('#back').onclick=()=>{D.close();stopTrack();put('brk',null);location.hash='study';view()};
  $('#more').onclick=()=>{D.close();put('brk',{t:'b',start:Date.now(),len:5});track(left());draw()}}
@@ -183,13 +197,16 @@ $('#over').addEventListener('cancel',e=>e.preventDefault());
 
 /* ---------- hatching ---------- */
 async function hatch(id){
- const a=S.docs[id];if(!a||hatchId)return;hatchId=id;const s=SP[a.sp],isNew=!live().some(x=>x.sp==a.sp),Q=$('#panel');phase='';
+ const a=id=='test'?guest:S.docs[id];if(!a||hatchId)return;hatchId=id;const s=SP[a.sp],isNew=!live().some(x=>x.sp==a.sp),Q=$('#panel');phase='';
  document.body.classList.add('hatching');Q.innerHTML='<h2 class="huge">Shh, watch</h2>';fit();
  await W.hatch(a.sp,eggK(a.min),n=>{
   if(n==1){tone(180,0,.12);tone(150,.2,.12)}
   if(n==2){[170,210,180].forEach((f,i)=>tone(f,i*.2,.1));Q.innerHTML='<h2 class="huge">It’s cracking</h2>'}
   if(n==3)for(let i=0;i<8;i++)tone(200+i*45,i*.17,.12,.1);
   if(n==4)[523,659,784,1047,1319].slice(0,3+Math.min(2,s.r)).forEach((f,i)=>tone(f,i*.12,.9))});
+ if(a.test){
+  Q.innerHTML=`<p class="tag r${s.r}">${RAR[s.r]}, just visiting</p><h2 class="huge">${s.n}</h2><p>This was only a test, so your visitor goes home now. Finish a real timer to keep an animal.</p><p class="soft">${notes()}</p><div class="row"><button class="go" id="bye">Say goodbye</button><button id="tb">Test the break alert</button></div>`;fit();
+  const end=f=>()=>{guest=null;hatchId='';W.hatchEnd();document.body.classList.remove('hatching');stopTrack();f()};$('#bye').onclick=end(draw);$('#tb').onclick=end(testBreak);return}
  edit(id,{done:true});
  Q.innerHTML=`<p class="tag r${s.r}">${RAR[s.r]}${isNew?', new to your farm':''}</p><h2 class="huge">${s.n}</h2>${W.ok?'':`<p>${s.n} has hatched.</p>`}<form><input type="text" id="nm" maxlength="20" placeholder="Give it a name" aria-label="Name" autocomplete="off"><button class="go">Welcome to the farm</button></form>`;fit();
  Q.querySelector('form').onsubmit=e=>{e.preventDefault();edit(id,{name:$('#nm').value.trim()});document.activeElement?.blur();hatchId='';W.hatchEnd();document.body.classList.remove('hatching');
@@ -249,7 +266,7 @@ function view(){let v={farm:'farm',room:'room',animals:'book'}[location.hash.sli
  $('#panel').hidden=v!='study';$('#book').hidden=v!='book';const w=v=='farm'||v=='room';$('#walk').hidden=!w;$('#shopb').textContent=v=='farm'?'Build':'Decorate';
  $('#tips').hidden=!w||pref.walked;if(w&&!pref.walked)setTimeout(()=>{pref.walked=1;keep();$('#tips').hidden=true},9000);
  document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==(v=='book'?'#animals':'#'+v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
- W.go(v);if(v=='study')study(!T()&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
+ W.go(v);if(v=='study')study(!T()&&!guest&&!pets().some(a=>!a.done)&&!S.docs.brk);draw();fit()}
 addEventListener('hashchange',view);addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',()=>W.theme());
