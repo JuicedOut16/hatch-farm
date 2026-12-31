@@ -5,6 +5,7 @@ const TOURS={
  main:[
  {n:1,go:'study',at:'#len',t:'Pick a study time',d:'Longer sessions can hatch rarer animals.'},
  {n:1,go:'study',at:'#start',t:'Start studying',d:'You can use other apps while it runs. Your egg hatches when time is up.'},
+ {n:3,go:'study',at:'#start',t:'Keep your session going',d:'Finish a timer, then start another within 40 minutes. Your minutes add up toward rarer eggs. Ending a session or stopping early sets them back to zero.'},
  {n:1,go:'study',at:'#snd',t:'Choose your music',d:'It plays while you study and while you walk around.'},
  {n:1,go:'study',at:'#hues',t:'Change the app color',d:'Pink, red, blue, green or black.'},
  {n:1,go:'study',at:'#mute',t:'Sound on or off',d:'Off means no music and no chime.'},

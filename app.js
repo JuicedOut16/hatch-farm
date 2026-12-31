@@ -145,16 +145,21 @@ function pick(min,seed){
  const r=rng(seed|0),o=eggFor(min).o;let x=r()*100,k=0;while(x>=o[k]&&k<4)x-=o[k++];
  const own=new Set(pets().map(a=>a.sp)),c=A.filter(a=>a.r==k).flatMap(a=>Array((own.has(a.id)?1:3)*(a.f?2:1)).fill(a.id));
  return c[Math.floor(r()*c.length)]}
-const startStudy=(min,sub)=>{wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:min,acc:0,run:n,sub});track(left());study()};
+/* Rarity time: finished timers in a row count toward the next egg, up to double its own minutes.
+   It is lost by ending the session, stopping early, or not starting again within KEEP minutes. */
+const KEEP=40,bonus=()=>{const s=S.docs.ses;return s&&Date.now()<s.until?s.min:0},rare=(m,b)=>m+Math.min(m,b||0),dropSes=()=>{if(S.docs.ses)put('ses',null)};
+const startStudy=(min,sub)=>{asking=false;const base=bonus();dropSes();wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:min,acc:0,run:n,sub,base});track(left());study()};
 /* breaks go in the record too */
 const logBreak=b=>{const m=Math.round(Math.min(b.len,(Date.now()-b.start)/6e4));if(m>=1&&!b.test)put('k'+b.start,{t:'k',at:b.start,min:m})};
 function finish(min,early){
  const t=T();if(!t)return;
  if(t.test){put('timer',null);if(early)stopTrack();else{guest={sp:pick(pref.min,Date.now()),min:pref.min,done:false,test:true};alertUser('Test timer is done. Your test egg is ready to hatch.')}draw();return}
- if(min>=5)put('a'+t.start,{t:'a',sp:pick(min,t.start),min,at:Date.now(),sub:t.sub||'',name:'',done:false});
+ const rm=early?min:rare(min,t.base);
+ if(early)dropSes();else put('ses',{t:'ses',min:(t.base||0)+min,until:Date.now()+KEEP*6e4});
+ if(min>=5)put('a'+t.start,{t:'a',sp:pick(rm,t.start),min,rm,at:Date.now(),sub:t.sub||'',name:'',done:false});
  put('timer',null);
  if(early)stopTrack();else unlock();
- if(min>=5&&!early)alertUser(`Study time is done. Your ${eggFor(min).name} is ready to hatch.`);
+ if(min>=5&&!early)alertUser(`Study time is done. Your ${eggFor(rm).name} is ready to hatch.`);
  else if(min>=5)bell();
  draw()}
 const clock=ms=>{const s=Math.ceil(ms/1000),h=Math.floor(s/3600),p=n=>String(n).padStart(2,'0');return(h?h+':':'')+p(Math.floor(s/60)%60)+':'+p(s%60)};
@@ -167,7 +172,7 @@ let hub=null,phase='',asking=false,offer=0,hatchId='';
 /* when a break ends the rest of the farm locks until the next full study session, or End session */
 const locked=()=>!!S.docs.lock,lock=()=>put('lock',{t:'l',at:Date.now()}),unlock=()=>{if(locked())put('lock',null)};
 const endBtn=()=>locked()?'<button id="ends">End session</button>':'';
-function endSession(){if(T()){asking='end';study();return}unlock();say('Session ended. The farm is open.');location.hash='farm';view()}
+function endSession(){if(T()){asking='end';study();return}if(bonus()&&asking!='idle'){asking='idle';location.hash='study';study(true);return}asking=false;dropSes();unlock();say('Session ended. The farm is open.');location.hash='farm';view()}
 /* a practice run: same timer, alert and hatch, but the animal only visits and nothing is saved */
 let guest=null;const TEST=20;
 function startTest(){wake();held=false;soundBtn();askPerm();const n=Date.now();put('timer',{t:'t',start:n,target:TEST/60,acc:0,run:n,sub:'',test:true});track(left());study()}
@@ -185,30 +190,30 @@ function wireAlerts(){const s=$('#snd');if(!s)return;const h=document.querySelec
 function study(force){
  if(hatchId)return;
  const t=T(),b=S.docs.brk,egg=guest?{...guest,id:'test'}:pets().find(a=>!a.done&&SP[a.sp]);
- const ph=locked()+(t?'t'+t.start+!!t.run+asking:egg?'e'+egg.id:b?'b'+b.start:offer?'o':'s'+!pets().length+ready);
+ const ph=locked()+(t?'t'+t.start+!!t.run+asking:egg?'e'+egg.id:b?'b'+b.start:offer?'o':'s'+!pets().length+ready+asking+!!bonus());
  if(ph===phase&&!force)return;phase=ph;const Q=$('#panel');
- if(t){W.setEgg(eggK(t.test?pref.min:t.target),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
-  Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.test?'This is a test. Switch to another app now and wait for the alert.':(t.sub?esc(t.sub)+', ':'')+dur(t.target)+' for a '+eggFor(t.target).name}</p>`+
-  (asking?`<p><b>${t.test?'Stop the test?':m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">${asking=='end'?'End session':'Stop now'}</button></div>`
+ if(t){W.setEgg(eggK(t.test?pref.min:rare(t.target,t.base)),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
+  Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.test?'This is a test. Switch to another app now and wait for the alert.':(t.sub?esc(t.sub)+', ':'')+dur(t.target)+' for a '+eggFor(rare(t.target,t.base)).name}</p>`+
+  (asking?`<p><b>${t.test?'Stop the test?':m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}${!t.test&&t.base?` You’ll also lose your ${dur(t.base)} of rarity time.`:''}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">${asking=='end'?'End session':'Stop now'}</button></div>`
   :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button>${endBtn()}</div>${locked()?'<p class="soft">The farm opens again when this timer is done.</p>':''}`+alerts());
   if(asking){$('#no').onclick=()=>{asking=false;study()};$('#yes').onclick=()=>{const end=asking=='end';asking=false;if(end)unlock();const x=T(),m=x?Math.min(x.target,Math.floor(spent(x)/6e4)):0;if(x)finish(m,true);if(end&&m<5)endSession()}}
   else{$('#pp').onclick=()=>{wake();const x=T();held=false;soundBtn();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();study()};$('#stop').onclick=()=>{asking=true;study()}}
- }else if(egg){W.setEgg(eggK(egg.min),{ready:true});
-  Q.innerHTML=`<h2>Your ${egg.test?'test egg':eggFor(egg.min).name} is ready</h2><p>${egg.test?'Did you get the alert? ':egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
+ }else if(egg){W.setEgg(eggK(egg.rm||egg.min),{ready:true});
+  Q.innerHTML=`<h2>Your ${egg.test?'test egg':eggFor(egg.rm||egg.min).name} is ready</h2><p>${egg.test?'Did you get the alert? ':egg.min?dur(egg.min)+' done'+(egg.sub?' on '+esc(egg.sub):'')+'. ':''}Something is moving in there.</p><div><button class="go" id="open">Watch it hatch</button></div>`;
   $('#open').onclick=()=>hatch(egg.id)
  }else if(b){W.setEgg(0,{on:false});
   Q.innerHTML=`<h2>Break time</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${b.test?'This is a test. Switch to another app now and wait for the alert.':'Stretch, get some water, say hi to your animals. I’ll tell you when it’s over.'}</p><div class="row"><a class="btn go" href="#farm">Walk the farm</a><button id="endb">End break</button></div>`+alerts();
   $('#endb').onclick=()=>{if(!b.test)lock();logBreak(b);put('brk',null);stopTrack();view()}
  }else if(offer){W.setEgg(0,{on:false});
-  Q.innerHTML=`<h2>Take a break?</h2><div><div class="len"><b id="bm"></b></div><input type="range" id="blen" min="1" max="60" step="1" value="${offer}" aria-label="Break length in minutes"><div class="chips">${[1,5,10,15,30,60].map(m=>`<button data-b="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div><p class="soft">Explore all you like. When the break ends, the farm locks until your next study session is done.</p><div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button>${bellBtn()}</div>`;if($('#ask2'))$('#ask2').onclick=askPerm;
+  Q.innerHTML=`<h2>Take a break?</h2><div><div class="len"><b id="bm"></b></div><input type="range" id="blen" min="1" max="30" step="1" value="${offer}" aria-label="Break length in minutes"><div class="chips">${[1,5,10,15,20,30].map(m=>`<button data-b="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div><p class="soft">Explore all you like. When the break ends, the farm locks until your next study session is done.</p>${bonus()?`<p class="soft">Start studying again within ${KEEP} minutes to keep your rarity time.</p>`:''}<div class="row"><button class="go" id="sb">Start break</button><button id="skip">Skip it</button>${bellBtn()}</div>`;if($('#ask2'))$('#ask2').onclick=askPerm;
   const sb=m=>{offer=pref.brk=m;keep();$('#blen').value=m;$('#bm').textContent=dur(m);Q.querySelectorAll('[data-b]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.b==m))};sb(offer);$('#blen').oninput=e=>sb(+e.target.value);Q.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>sb(+x.dataset.b));
   $('#sb').onclick=()=>{wake();askPerm();held=false;soundBtn();put('brk',{t:'b',start:Date.now(),len:offer});offer=0;track(left());location.hash='farm';view()};$('#skip').onclick=()=>{offer=0;study()}
  }else{
   Q.innerHTML=`<h2>${locked()?'Back to work':'Pick a study time'}</h2>${locked()?'<p class="soft" style="text-align:center">The farm is locked until you finish a study session.</p>':''}<div><div class="len"><b id="mm"></b><span class="soft" id="en"></span></div><input type="range" id="len" min="5" max="180" step="5" value="${pref.min}" aria-label="Study length in minutes"><div class="chips">${[15,25,45,60,90,120].map(m=>`<button data-m="${m}" aria-label="${m} minutes">${m}</button>`).join('')}</div></div>
-  <div><b>What could hatch</b><div class="bar" id="bar">${RAR.map((r,i)=>`<i class="r${i}"></i>`).join('')}</div><div class="odds" id="odds"></div></div>
+  <div><b>What could hatch</b><div class="bar" id="bar">${RAR.map((r,i)=>`<i class="r${i}"></i>`).join('')}</div><div class="odds" id="odds"></div>${bonus()?`<p class="soft" id="ses">${dur(bonus())} of rarity time is helping this egg. Start by ${new Date(S.docs.ses.until).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} to keep it.</p>`:''}</div>
   <label>What are you studying?<input type="text" id="sub" maxlength="40" placeholder="Optional" value="${esc(pref.sub)}"></label>
-  <div class="row"><button class="go" id="start">Start studying</button>${!pets().length&&ready?'<button id="gift">Hatch a free starter egg</button>':''}${bellBtn()}${locked()?endBtn():'<button id="try">Try a 20-second test</button>'}</div><p class="soft">${stats()}</p>`+alerts();
-  const set=m=>{pref.min=m;keep();const e=eggFor(m);$('#len').value=m;$('#mm').textContent=dur(m);$('#en').textContent=e.name;W.setEgg(eggK(m));
+  ${asking=='idle'?`<p><b>End your session? You’ll lose ${dur(bonus())} of rarity time.</b></p><div class="row"><button class="go" id="stay">Keep my session</button><button id="ends">End session</button></div>`:''}<div class="row"${asking=='idle'?' hidden':''}><button class="go" id="start">Start studying</button>${!pets().length&&ready?'<button id="gift">Hatch a free starter egg</button>':''}${bellBtn()}${asking=='idle'?'':locked()?endBtn():'<button id="try">Try a 20-second test</button>'}</div><p class="soft">${stats()}</p>`+alerts();
+  const set=m=>{pref.min=m;keep();const e=eggFor(rare(m,bonus()));$('#len').value=m;$('#mm').textContent=dur(m);$('#en').textContent=e.name;W.setEgg(EGGS.indexOf(e));
    Q.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m==m));
    $('#bar').querySelectorAll('i').forEach((b,i)=>{b.style.width=e.o[i]+'%';b.hidden=!e.o[i]});
    $('#odds').innerHTML=e.o.map((o,i)=>o?`<span class="r${i}">${RAR[i]} ${o}%</span>`:'').join('')};
@@ -216,6 +221,7 @@ function study(force){
   Q.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>set(+b.dataset.m));
   $('#sub').oninput=e=>{pref.sub=e.target.value;keep()};
   $('#start').onclick=()=>startStudy(pref.min,pref.sub.trim());
+  if($('#stay'))$('#stay').onclick=()=>{asking=false;study(true)};
   if($('#try'))$('#try').onclick=startTest;
   if($('#gift'))$('#gift').onclick=()=>{wake();put('a0',{t:'a',sp:pick(5,Date.now()),min:0,at:Date.now(),sub:'',name:'',done:false});hatch('a0')}
  }
@@ -224,6 +230,7 @@ function study(force){
 let flash=0;
 function tick(){
  if(ready)ambient();
+ if(ready&&S.docs.ses&&!T()&&!bonus()){asking=false;dropSes();draw()}
  const t=T(),b=S.docs.brk,pill=$('#pill');let txt='',f=0;
  /* never let a track outlive its timer */
  if(trackEnd&&left()<=0&&trackEnd-Date.now()>3000)stopTrack();
@@ -248,7 +255,7 @@ $('#over').addEventListener('cancel',e=>e.preventDefault());
 async function hatch(id){
  const a=id=='test'?guest:S.docs[id];if(!a||hatchId)return;hatchId=id;const s=SP[a.sp],isNew=!live().some(x=>x.sp==a.sp),Q=$('#panel');phase='';
  document.body.classList.add('hatching');Q.innerHTML='<h2 class="huge">Shh, watch</h2>';fit();
- await W.hatch(a.sp,eggK(a.min),n=>{
+ await W.hatch(a.sp,eggK(a.rm||a.min),n=>{
   if(n==1){tone(180,0,.12);tone(150,.2,.12)}
   if(n==2){[170,210,180].forEach((f,i)=>tone(f,i*.2,.1));Q.innerHTML='<h2 class="huge">It’s cracking</h2>'}
   if(n==3)for(let i=0;i<8;i++)tone(200+i*45,i*.17,.12,.1);
@@ -259,7 +266,7 @@ async function hatch(id){
  edit(id,{done:true});
  Q.innerHTML=`<p class="tag r${s.r}">${RAR[s.r]}${isNew?', new to your farm':''}</p><h2 class="huge">${s.n}</h2>${W.ok?'':`<p>${s.n} has hatched.</p>`}<form><input type="text" id="nm" maxlength="20" placeholder="Give it a name" aria-label="Name" autocomplete="off"><button class="go">Welcome to the farm</button></form>`;fit();
  Q.querySelector('form').onsubmit=e=>{e.preventDefault();edit(id,{name:$('#nm').value.trim()});document.activeElement?.blur();hatchId='';W.hatchEnd();document.body.classList.remove('hatching');
-  if(a.min){offer=pref.brk||5;stopTrack();draw()}else{location.hash='farm';view()}}}
+  if(a.min){offer=Math.min(30,pref.brk||5);stopTrack();draw()}else{location.hash='farm';view()}}}
 
 /* ---------- shops ---------- */
 const shopOpen=()=>!$('#shop').hidden;
