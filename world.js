@@ -3,7 +3,7 @@ const W={ok:false,mode:'',near:null,onNear(){},inset:{r:0,b:0},joy:{x:0,y:0},car
 {
 const T=window.THREE,{SP,GD}=HF,V=(x,y,z)=>new T.Vector3(x,y,z),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const mat=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:38,specular:'#3a3a3a'}),skinM=T&&new T.MeshPhongMaterial({vertexColors:true,shininess:10,specular:'#161616'}),glowM=T&&new T.MeshBasicMaterial({vertexColors:true});
-const cache={},geomOf=(k,f)=>cache[k]??=HF.geom(f());
+const cache={},geomOf=(k,f)=>cache[k]??=HF.geom(f()),made=g=>cache['i-'+g.id]??=g.m?g.m():HF.geom(g.s());
 const mesh=(g,m=mat,sh=true)=>{const o=new T.Mesh(g,m);o.castShadow=sh;o.receiveShadow=sh;return o};
 /* animals take a moment to sculpt, so a full farm fills in one animal at a time instead of freezing */
 const petGeo={},waitG={},none=T&&new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([],3));let pump=0;
@@ -19,10 +19,10 @@ const RAD=25;
 let tR,tS,tC;const pics={};
 W.pic=(k,f,pet)=>{if(!W.ok)return'';if(pics[k])return pics[k];
  try{if(!tR){tR=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});tR.setSize(240,240);tS=new T.Scene;tS.add(new T.HemisphereLight('#fff','#c8d4b0',.8));const l=new T.DirectionalLight('#fff',.45);l.position.set(-2,4,4);tS.add(l);tC=new T.PerspectiveCamera(26,1,.1,80)}
- const g=pet?petG(pet):HF.geom(f()),o=mesh(g,pet?skinM:mat);g.computeBoundingSphere();const b=g.boundingSphere,d=b.radius/Math.sin(.227)*1.02;tC.position.copy(b.center).add(V(.42,.3,.86).normalize().multiplyScalar(d));tC.lookAt(b.center);tS.add(o);tR.render(tS,tC);tS.remove(o);if(!pet)g.dispose();return pics[k]=tR.domElement.toDataURL()}catch{return''}};
+ const g=pet?petG(pet):(x=>x.isBufferGeometry?x:HF.geom(x))(f()),o=mesh(g,pet?skinM:mat);g.computeBoundingSphere();const b=g.boundingSphere,d=b.radius/Math.sin(.227)*1.02;tC.position.copy(b.center).add(V(.42,.3,.86).normalize().multiplyScalar(d));tC.lookAt(b.center);tS.add(o);tR.render(tS,tC);tS.remove(o);if(!pet)g.dispose();return pics[k]=tR.domElement.toDataURL()}catch{return''}};
 W.petPic=id=>W.pic('a-'+id,null,id);
 const flat=g=>[...g.s(),...(g.glow?g.glow():[]),...(g.spin?g.spin().map(p=>{p=p.slice();for(let i=0;i<3;i++)p[2+i]+=g.at[i];return p}):[])];
-W.itemPic=g=>W.pic('i-'+g.id,()=>g.pic?g.pic():flat(g));
+W.itemPic=g=>W.pic('i-'+g.id,()=>g.pic?g.pic():g.m?HF.join([made(g),...(g.spin?[HF.geom(g.spin()).translate(...g.at)]:[])]):flat(g));
 W.roomPic=r=>W.pic('r-'+r.id,()=>{const{B,Y}=HF;return[B(r.wall,0,1.5,-2,2.5,1.5,.05),B(r.wall,-2.5,1.5,0,.05,1.5,2),B(r.floor,0,-.05,0,2.55,.06,2.05),B(r.trim,0,1.75,-1.93,.95,.72,.03),B(r.sky,0,1.75,-1.9,.85,.62,.03),HF.S(r.hill,.2,1.2,-1.87,.6,.25,.02),B(r.low,0,.3,-1.93,2.5,.3,.03),B('#a8693c',0,.75,-.8,.9,.05,.4),B('#8a5430',0,.37,-.8,.75,.37,.3),Y('#d9573f',0,.03,.8,1.2,.02,.8),HF.S(r.lamp,.6,1.02,-.8,.2,.24,.2)]});
 
 /* ---------- egg ---------- */
@@ -64,11 +64,12 @@ function makeFarm(){
  for(let i=0;i<9;i++){const a=rn()*6.3,q=5+rn()*18;f.push(Y('#77b94e',Math.cos(a)*q,.004+i*.0006,Math.sin(a)*q,2+rn()*2.5,.004,1.6+rn()*2))}
  for(let i=0;i<120;i++){const a=rn()*6.3,q=3+rn()*24,x=Math.cos(a)*q,z=Math.sin(a)*q;if(i%3)f.push(C('#5da83a',x,.1,z,.04,.12,.04,0,0,.25),C('#6fbb48',x+.07,.08,z,.035,.1,.035,0,0,-.3));else f.push(Y('#4f9a30',x,.09,z,.012,.09,.012),S(['#fff','#ffd84a','#ff9ec4'][i%9/3|0],x,.2,z,.06,.035,.06))}
  const ground=mesh(HF.geom(f));ground.castShadow=false;out.add(ground);
- const t=[];for(let i=0;i<44;i++){const a=i/44*6.283+rn()*.08,q=RAD+2.2+rn()*4.5,x=Math.cos(a)*q,z=Math.sin(a)*q,s=.9+rn()*.7;if(i%3){t.push(Y('#8a5a34',x,.7*s,z,.2*s,.8*s,.2*s),S(i%2?'#4fa544':'#3f9440',x,2.2*s,z,1.2*s),S(i%2?'#5fb850':'#4ba348',x+.4*s,3*s,z+.2,.8*s))}else t.push(Y('#7a4f2e',x,.5*s,z,.18*s,.6*s,.18*s),...[0,1,2].map(k=>C(['#2f7f4a','#38905a','#46a468'][k],x,(1.5+k*.85)*s,z,(1.25-k*.3)*s,.75*s,(1.25-k*.3)*s)))}
+ const t=[],wood={};for(let i=0;i<44;i++){const a=i/44*6.283+rn()*.08,q=RAD+2.2+rn()*4.5,x=Math.cos(a)*q,z=Math.sin(a)*q,s=.9+rn()*.7;(wood[i%3?i%2?'oak':'oak2':'pine']??=[]).push([x,z,s*(i%3?3.3:3.6),a*5])}
  for(let i=0;i<34;i++){const a=i/34*6.283;t.push(B('#efc48a',Math.cos(a)*RAD,.45,Math.sin(a)*RAD,.09,.45,.09),B('#d9a566',Math.cos(a+.092)*RAD*.996,.58,Math.sin(a+.092)*RAD*.996,.05,.06,RAD*.093,0,-a-.092),B('#d9a566',Math.cos(a+.092)*RAD*.996,.28,Math.sin(a+.092)*RAD*.996,.05,.06,RAD*.093,0,-a-.092))}
  for(let i=0;i<12;i++){const a=i/12*6.283+.2;t.push(S(i%2?'#8ccf7a':'#a5d8a4',Math.cos(a)*56,-3,Math.sin(a)*56,17,9+i%3*3,12,0,-a))}
- out.add(mesh(HF.geom(t)));
- const h=mesh(HF.geom(HF.house()));h.position.set(0,0,-20.5);h.scale.setScalar(1.15);out.add(h);
+ out.add(mesh(HF.geom(t),skinM));
+ for(const k in wood){const g=HF.wood[k](),n=wood[k].length,m=new T.InstancedMesh(g,skinM,n),o=new T.Object3D;wood[k].forEach(([x,z,s,a],i)=>{o.position.set(x,0,z);o.rotation.y=a;o.scale.setScalar(s);o.updateMatrix();m.setMatrixAt(i,o.matrix)});m.castShadow=m.receiveShadow=true;m.frustumCulled=false;out.add(m)}
+ const h=mesh(HF.house(),skinM);h.position.set(0,0,-20.5);h.scale.setScalar(1.15);out.add(h);
  const cl=[];for(let i=0;i<8;i++){const a=i*.8,x=Math.cos(a)*48,z=Math.sin(a)*48,y=19+i%3*4;cl.push(S('#fff',x,y,z,5,1.8,3),S('#fff',x+3,y+1,z,3,1.8,2.4),S('#fff',x-3,y+.4,z,3,1.5,2.2))}
  const c=new T.Mesh(HF.geom(cl),new T.MeshBasicMaterial({vertexColors:true,fog:false,transparent:true,opacity:.92}));c.name='clouds';out.add(c);out.clouds=c}
 const toXZ=i=>[(i.x-50)/47*18,(i.y-75)/23*14];
@@ -82,7 +83,7 @@ function syncOut(){
  for(const p of state.pets){if(pets.has(p.id))continue;nth++;const x=(nth*.618034%1-.5)*30,z=(nth*.754878%1)*26-11,o=mk(p.id,x,z);o.m.position.set(x,0,z);o.sp=p.sp;pets.set(p.id,o);out.add(o.m)}
  const wi=new Set(state.items.map(i=>i.id));
  for(const[k,o]of items)if(!wi.has(k)){out.remove(o.g);items.delete(k)}
- for(const i of state.items){let o=items.get(i.id);if(!o){const g=GD[i.k],G=new T.Group;G.add(mesh(geomOf('i-'+i.k,g.s)));if(g.spin){const s=mesh(geomOf('s-'+i.k,g.spin));s.position.set(...g.at);G.add(s);G.spin=s;G.up=g.spinY}o={g:G,d:g};items.set(i.id,o);out.add(G)}
+ for(const i of state.items){let o=items.get(i.id);if(!o){const g=GD[i.k],G=new T.Group;G.add(mesh(made(g),skinM));if(g.spin){const s=mesh(geomOf('s-'+i.k,g.spin),skinM);s.position.set(...g.at);G.add(s);G.spin=s;G.up=g.spinY}o={g:G,d:g};items.set(i.id,o);out.add(G)}
   const[x,z]=toXZ(i);o.g.position.set(x,0,z)}}
 
 /* ---------- study room ---------- */
@@ -127,11 +128,11 @@ function stepInside(dt){
   m.position.x=Math.max(-5.2,Math.min(5.2,m.position.x));m.position.z=Math.max(-4.1,Math.min(4.2,m.position.z))}}
 /* put the chosen look on her */
 let worn='';
-W.dress=l=>{l={...LOOK0,...l};const k=JSON.stringify(l);if(!you||k==worn)return;worn=k;const b=you.children[0],g=HF.me(l);
+W.dress=l=>{l=fixLook(l);const k=JSON.stringify(l);if(!you||k==worn)return;worn=k;const b=you.children[0],g=HF.me(l);
  for(const p of[b,you])for(const m of[...p.children])if(m!=b){p.remove(m);m.traverse(o=>{o.geometry?.dispose();if(o.tat){o.material.map.dispose();o.material.dispose()}})}
  const me=x=>{const m=mesh(x);m.material=skinM;return m};
  b.add(me(g.body),me(g.hair));legs=[-.078,.078].map((x,i)=>{const m=me(i?g.leg.clone():g.leg);m.position.set(x,.36,0);you.add(m);return m});
- arms=g.arms.map((a,i)=>{const m=me(a.g),s=i?1:-1;m.position.set(s*(g.sh+.03),.745,-.005);m.rotation.z=s*.2;b.add(m);
+ arms=g.arms.map((a,i)=>{const m=me(a.g),s=i?1:-1;m.position.set(s*(g.sh+.026),.725,-.005);m.rotation.z=s*.2;b.add(m);
   if(a.tat){const q=new T.Mesh(new T.CylinderGeometry(.0455,.0415,.125,20,1,true,-1.25,2.5),new T.MeshLambertMaterial({map:HF.tattoo(a.tat),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));q.position.set(0,-.18,.004);q.rotation.y=s*.55;q.tat=1;m.add(q)}return m})};
 W.sync=s=>{state=s;if(!W.ok)return;W.dress(s.me);syncOut();syncRoom();syncInside()};
 
@@ -191,7 +192,7 @@ function camera(dt){
  const w=innerWidth,h=innerHeight,fw=w-W.inset.r,fh=h-W.inset.b,far=Math.min(1.9,Math.max(1,1.12/(fw/fh)));
  if(hatching){const e=eggG.position;tp.set(e.x,e.y+.75,e.z+2.15*Math.min(1.35,far));tl.set(e.x,e.y+.36,e.z)}
  else if(W.mode=='study'){tl.set(.05,1.3,-1.8);tp.set(.05,1.3+1.3*far,-1.8+5.0*far)}
- else if(W.mode=='me'){const[y,d]={head:[1.12,1.15],body:[.74,2.35],arm:[.78,1.35]}[W.focus],q=d*Math.max(1,Math.min(1.7,.8/(fw/fh)));tl.set(P.x,y,P.z);tp.set(P.x,y+.12*q,P.z+q)}
+ else if(W.mode=='me'){const[y,d]={head:[1.1,1.6],body:[.78,2.6],arm:[.74,1.35]}[W.focus],q=d*Math.max(1,Math.min(1.7,.8/(fw/fh)));tl.set(P.x,y,P.z);tp.set(P.x,y+.12*q,P.z+q)}
  else{const f=W.mode=='farm',d=(f?7.4:7.6)*Math.min(1.35,far);if(!f)view.yaw=Math.max(-.9,Math.min(.9,view.yaw));tl.set(f?P.x:P.x*.75,1.1,f?P.z:P.z*.6-.4);tp.set(tl.x+Math.sin(view.yaw)*Math.cos(view.pitch)*d,tl.y+Math.sin(view.pitch)*d,tl.z+Math.cos(view.yaw)*Math.cos(view.pitch)*d)}
  /* keep the camera out of the study house */
  if(W.mode=='farm'){const dx=tp.x,dz=tp.z+20.5,q=Math.hypot(dx,dz)||.01,ph=Math.hypot(P.x,P.z+20.5);if(ph<11.5&&(q<6||q<ph)){const o=Math.atan2(P.x,P.z+20.5);view.yaw=turn(view.yaw,Math.abs(Math.sin((view.yaw-o)/2))>.98?o+2.6:o,Math.min(1,dt*4))}if(q<5.2&&tp.y<7){tp.x=dx/q*5.2;tp.z=dz/q*5.2-20.5;tp.y=Math.max(tp.y,4.2)}}

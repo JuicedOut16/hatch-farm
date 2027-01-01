@@ -9,13 +9,15 @@ const M=(...p)=>p.flat(p[0]&&Array.isArray(p[0][0])?1:0).flatMap(a=>{const b=a.s
 /* chain of balls through points [x,y,z,radius]: tails, horns, antlers */
 const tube=(c,pts,n=3)=>{const o=[];n=Math.min(n,3);for(let i=0;i<pts.length-1;i++)for(let k=0;k<n;k++){const a=pts[i],b=pts[i+1],m=(j,f)=>a[j]+(b[j]-a[j])*f,p=[0,1,2,3].map(j=>m(j,k/n)),q=[0,1,2,3].map(j=>m(j,(k+1)/n)),d=[0,1,2].map(j=>q[j]-p[j]),l=Math.hypot(...d)||.001,r=(p[3]+q[3])/2;
  o.push(['d',c,p[0],p[1],p[2],p[3],p[3],p[3],0,0,0],['v',c,(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2,r,l/2,r,Math.atan2(d[2],d[1]),0,-Math.asin(Math.max(-1,Math.min(1,d[0]/l)))]);if(k==n-1&&i==pts.length-2)o.push(['d',c,q[0],q[1],q[2],q[3],q[3],q[3],0,0,0])}return o};
+/* a flat outline pushed back into a solid: x and z run -1 to 1, y 0 to 1 */
+const gable=o=>{const g=new T.ExtrudeGeometry(new T.Shape(o.map(p=>new T.Vector2(...p))),{depth:2,bevelEnabled:false});g.translate(0,0,-1);g.setIndex([...Array(g.attributes.position.count).keys()]);return g};
 let geo;
-const shapes=()=>geo??={s:new T.SphereGeometry(1,22,15),d:new T.SphereGeometry(1,10,7),v:new T.CylinderGeometry(1,1,2,10,1,true),c:new T.ConeGeometry(1,2,16),y:new T.CylinderGeometry(1,1,2,36),b:new T.BoxGeometry(2,2,2),t:new T.TorusGeometry(1,.16,7,22),h:new T.SphereGeometry(1,18,8,0,Math.PI*2,0,Math.PI/2)};
+const shapes=()=>geo??={s:new T.SphereGeometry(1,22,15),d:new T.SphereGeometry(1,10,7),e:new T.SphereGeometry(1,12,8),u:new T.SphereGeometry(1,7,5),v:new T.CylinderGeometry(1,1,2,10,1,true),c:new T.ConeGeometry(1,2,16),y:new T.CylinderGeometry(1,1,2,36),b:new T.BoxGeometry(2,2,2),t:new T.TorusGeometry(1,.16,7,22),h:new T.SphereGeometry(1,26,12,0,Math.PI*2,0,Math.PI/2),f:new T.CylinderGeometry(.78,1,2,36),g:gable([[-1,0],[1,0],[1,.55],[.62,.85],[0,1],[-.62,.85],[-1,.55]]),q:new T.BoxGeometry(2,2,2,3,3,3)};
 HF.geom=parts=>{
  const G=shapes();parts=parts.map(p=>p[0]=='s'&&Math.max(p[5],p[6],p[7])<.07?['d',...p.slice(1)]:p);const pos=[],nor=[],col=[],idx=[],m=new T.Matrix4,q=new T.Quaternion,e=new T.Euler,nm=new T.Matrix3,v=new T.Vector3,c=new T.Color;let off=0;
- for(const p of parts){const g=G[p[0]],P=g.attributes.position,N=g.attributes.normal;
-  m.compose(new T.Vector3(p[2],p[3],p[4]),q.setFromEuler(e.set(p[8],p[9],p[10])),new T.Vector3(p[5],p[6],p[7]));nm.getNormalMatrix(m);c.set(p[1]);
-  for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(m);pos.push(v.x,v.y,v.z);v.fromBufferAttribute(N,i).applyMatrix3(nm).normalize();nor.push(v.x,v.y,v.z);col.push(c.r,c.g,c.b)}
+ for(const p of parts){/* boxes get soft edges unless they are paper thin */const lo=Math.min(p[5],p[6],p[7]),rb=p[0]=='b'&&lo>.014,rr=Math.min(lo*.55,.06),hs=[p[5],p[6],p[7]],g=G[rb?'q':p[0]],P=g.attributes.position,N=g.attributes.normal;
+  m.compose(new T.Vector3(p[2],p[3],p[4]),q.setFromEuler(e.set(p[8],p[9],p[10])),rb?new T.Vector3(1,1,1):new T.Vector3(p[5],p[6],p[7]));nm.getNormalMatrix(m);c.set(p[1]);
+  for(let i=0;i<P.count;i++){if(rb){const d=[0,1,2].map(k=>{const u=P.array[i*3+k];return Math.abs(u)>.9?Math.sign(u):0}),q=[0,1,2].map(k=>Math.sign(P.array[i*3+k])*(hs[k]-rr)),l=Math.hypot(...d);v.set(...q.map((a,k)=>a+d[k]/l*rr)).applyMatrix4(m);pos.push(v.x,v.y,v.z);v.set(...d.map(a=>a/l)).applyMatrix3(nm).normalize();nor.push(v.x,v.y,v.z);col.push(c.r,c.g,c.b);continue}v.fromBufferAttribute(P,i).applyMatrix4(m);pos.push(v.x,v.y,v.z);v.fromBufferAttribute(N,i).applyMatrix3(nm).normalize();nor.push(v.x,v.y,v.z);col.push(c.r,c.g,c.b)}
   for(const i of g.index.array)idx.push(i+off);off+=P.count}
  const o=new T.BufferGeometry;o.setAttribute('position',new T.Float32BufferAttribute(pos,3));o.setAttribute('normal',new T.Float32BufferAttribute(nor,3));o.setAttribute('color',new T.Float32BufferAttribute(col,3));o.setIndex(idx);return o};
 
