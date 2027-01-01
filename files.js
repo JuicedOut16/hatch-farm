@@ -9,13 +9,25 @@ LF.get=async id=>mem[id]??=await tx('readonly',s=>s.get(id)).catch(()=>null)||nu
 LF.now=id=>mem[id];
 LF.del=id=>{delete mem[id];LF.dropInk(id);return tx('readwrite',s=>s.delete(id)).catch(()=>{})};
 const wait4=(p,ms,why)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(Error(why)),ms))]).finally(()=>clearTimeout(t))};
-LF.put=async(id,file,tell)=>{const buf=await wait4(file.arrayBuffer(),6e4,'slow').catch(e=>{throw Error(e.message=='slow'?'slow':'gone')}),r={id,name:file.name,type:file.type,...await read(file,buf,tell)};r.buf=buf;mem[id]=r;try{navigator.storage?.persist?.()}catch{}
- try{await wait4(tx('readwrite',s=>s.put(r)),3e4,'slow');r.kept=true}catch{r.kept=false}return r};
+/* the file itself: older saves hold it as bytes, newer ones as a file the device reads a piece at a time */
+LF.file=r=>r?.blob||(r?.buf?new Blob([r.buf],{type:r.type}):null);
+LF.put=async(id,file,tell)=>{
+ /* a file still in iCloud can't be read yet */
+ if(!file.size)throw Error('empty');await wait4(file.slice(0,1024).arrayBuffer(),6e4,'slow').catch(e=>{throw Error(e.message=='slow'?'slow':'gone')});
+ const r={id,name:file.name,type:file.type,...await read(file,tell)};tell?.(0,0);try{navigator.storage?.persist?.()}catch{}
+ const save=async x=>{await wait4(tx('readwrite',s=>s.put(x)),12e4,'slow');const y=await tx('readonly',s=>s.get(id));if(!LF.file(y)?.size)throw Error('lost');await LF.file(y).slice(0,64).arrayBuffer();y.kept=true;return mem[id]=y};
+ try{return await save({...r,blob:file})}catch{/* some devices only save bytes */
+  if(file.size<1e8)try{return await save({...r,buf:await file.arrayBuffer()})}catch{}
+  return mem[id]={...r,blob:file,kept:false}}};
 const script=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(Error('offline'));document.head.append(e)});
 let lib;const pdfjs=()=>lib??=(async()=>{await script('lib/pdf.worker.min.js');await script('lib/pdf.min.js');return window.pdfjsLib})().catch(e=>{lib=null;throw e});
 /* the reader is told never to run code found in a file */
 const roomy={create(w,h){if(w*h>16e6)throw Error('big');const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return{canvas,context:canvas.getContext('2d')}},reset(c,w,h){if(w*h>16e6)throw Error('big');c.canvas.width=w;c.canvas.height=h},destroy(c){c.canvas.width=c.canvas.height=0;c.canvas=c.context=null}};
-const openPdf=async buf=>(await pdfjs()).getDocument({data:new Uint8Array(buf.slice(0)),isEvalSupported:false,isOffscreenCanvasSupported:false,canvasFactory:roomy,verbosity:0}).promise;
+/* asks the file for only the parts each page needs, so a very big PDF doesn't fill the iPad's memory */
+const openPdf=async f=>{const P=await pdfjs();let bad;const broke=new Promise((_,no)=>bad=no);broke.catch(()=>{});
+ class Part extends P.PDFDataRangeTransport{requestDataRange(a,b){f.slice(a,b).arrayBuffer().then(x=>this.onDataRange(a,new Uint8Array(x)),()=>bad(Error('gone')))}}
+ const t=P.getDocument({range:new Part(f.size,null),rangeChunkSize:262144,disableAutoFetch:true,disableStream:true,isEvalSupported:false,isOffscreenCanvasSupported:false,canvasFactory:roomy,verbosity:0});
+ const d=await Promise.race([t.promise,broke]);d.broke=broke;return d};
 /* Word and PowerPoint files are zips of XML */
 async function unzip(buf){
  const v=new DataView(buf),u=new Uint8Array(buf);let e=u.length-22;while(e>=0&&v.getUint32(e,true)!=0x06054b50)e--;if(e<0)throw Error('bad');
@@ -25,34 +37,38 @@ async function unzip(buf){
   p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
  return out}
 const paras=(xml,p,t)=>[...new DOMParser().parseFromString(xml,'text/xml').getElementsByTagName(p)].map(e=>[...e.getElementsByTagName(t)].map(x=>x.textContent).join('')).filter(x=>x.trim()).join('\n');
-async function read(file,buf,tell){
- const ext=(file.name.split('.').pop()||'').toLowerCase();if(!buf.byteLength)throw Error('empty');
- if(ext=='pdf'||file.type=='application/pdf'){const d=await wait4(openPdf(buf),9e4,'slow'),pages=[];
+async function read(file,tell){
+ const ext=(file.name.split('.').pop()||'').toLowerCase();
+ if(ext=='pdf'||file.type=='application/pdf'){const d=await wait4(openPdf(file),9e4,'slow'),pages=[];
   /* a page whose words can't be read still opens and shows */
-  for(let i=1;i<=d.numPages;i++){tell?.(i,d.numPages);let t='';try{const c=await wait4((await d.getPage(i)).getTextContent(),2e4,'slow');t=c.items.map(x=>(x.str||'')+(x.hasEOL?'\n':'')).join('').trim()}catch{}pages.push(t)}
+  for(let i=1;i<=d.numPages;i++){tell?.(i,d.numPages);let t='';try{const c=await wait4(Promise.race([d.getPage(i).then(g=>g.getTextContent()),d.broke]),3e4,'slow');t=c.items.map(x=>(x.str||'')+(x.hasEOL?'\n':'')).join('').trim()}catch(e){if(e?.message=='gone')throw e}pages.push(t)}
   d.destroy();return{kind:'pdf',unit:'Page',pages}}
+ if(file.type.startsWith('image/'))return{kind:'img',unit:'',pages:['']};
+ const buf=await wait4(file.arrayBuffer(),6e4,'slow');
  if(ext=='pptx'){const z=await unzip(buf),pages=[];for(let i=1;z[`ppt/slides/slide${i}.xml`];i++)pages.push(paras(await z[`ppt/slides/slide${i}.xml`](),'a:p','a:t'));if(!pages.length)throw Error('bad');return{kind:'text',unit:'Slide',pages}}
  if(ext=='docx'){const z=await unzip(buf);return{kind:'text',unit:'',pages:[paras(await z['word/document.xml'](),'w:p','w:t')]}}
  if(/^(txt|md|csv|rtf)$/.test(ext)||file.type.startsWith('text/'))return{kind:'text',unit:'',pages:[new TextDecoder().decode(buf)]};
- if(file.type.startsWith('image/'))return{kind:'img',unit:'',pages:['']};
  throw Error('type')}
 LF.text=r=>r?r.pages.map((t,i)=>(r.unit?`[${r.unit} ${i+1}]\n`:'')+t).join('\n\n'):'';
 LF.words=r=>r?r.pages.join('').replace(/\s/g,'').length:0;
 /* show the lecture in el, drawing PDF pages only as they come into view */
+let shown=null;
 LF.view=async(r,el,onInk)=>{
  el.textContent='';r.ink=await LF.ink(r.id);el.r=r;el.onInk=onInk;el.classList.toggle('drawing',!!LF.tool.on);
  const page=(p,inner)=>{const w=document.createElement('div');w.className='pg';const k=document.createElement('canvas');k.className='ink';k.dataset.p=p;w.append(inner,k);el.append(w);pen(k,el,r,p);return k};
- if(r.kind=='img'){const i=new Image;i.alt=r.name;i.src=URL.createObjectURL(new Blob([r.buf],{type:r.type}));const k=page(1,i);i.onload=()=>{URL.revokeObjectURL(i.src);size(k,r)};return}
+ if(r.kind=='img'){const i=new Image;i.alt=r.name;i.src=URL.createObjectURL(LF.file(r));const k=page(1,i);i.onload=()=>{URL.revokeObjectURL(i.src);size(k,r)};return}
  if(r.kind!='pdf'){r.pages.forEach((t,i)=>{const s=document.createElement('div');s.className='slide';if(r.unit){const b=document.createElement('b');b.textContent=r.unit+' '+(i+1);s.append(b)}const p=document.createElement('p');p.textContent=t;s.append(p);el.append(s)});return}
  /* iPads can't draw one picture over about 16 million dots, and OneNote can save a whole page as one very tall sheet.
     So a tall page is drawn in strips, and anything scrolled well out of view is let go */
- const d=await openPdf(r.buf);let line=Promise.resolve();
+ /* let go of the last lecture once its page is gone */
+ if(shown&&shown.el!=el&&!shown.el.isConnected){shown.d.destroy();shown.el.full=false}
+ const d=await openPdf(LF.file(r));shown={d,el};let line=Promise.resolve();
  const io=new IntersectionObserver(l=>l.forEach(x=>{const c=x.target;c.near=x.isIntersecting;
   if(c.classList.contains('ink')){if(c.near){c.done=1;size(c,r)}else if(c.done){c.done=0;c.width=c.height=1}return}
-  if(!c.near){c.task?.cancel();if(c.done){c.done=0;c.width=c.height=1}return}
+  if(!c.near){c.task?.cancel();if(c.done){c.done=0;c.width=c.height=1;if(![...c.parentNode?.children||[]].some(y=>y.done))try{c.g.cleanup()}catch{}}return}
   if(!c.done)line=line.then(()=>c.near&&!c.done&&el.isConnected&&strip(c)).catch(()=>{})}),{root:el,rootMargin:'700px'});
  const strip=async c=>{c.done=1;const g=c.g,b=g.getViewport({scale:1}),W=Math.round(Math.min(1600,el.clientWidth*Math.min(2,devicePixelRatio))),k=W/b.width;c.width=W;c.height=Math.round(c.h*k);
-  try{c.task=g.render({canvasContext:c.getContext('2d'),viewport:g.getViewport({scale:k,offsetY:-c.y*k})});await c.task.promise}
+  try{c.task=g.render({canvasContext:c.getContext('2d'),viewport:g.getViewport({scale:k,offsetY:-c.y*k})});await wait4(c.task.promise,9e4,'slow')}
   catch(e){if(e?.name=='RenderingCancelledException'){c.done=0;c.width=c.height=1;return}const m=document.createElement('p');m.className='warn';m.textContent=e?.message=='big'?'This page is one picture that’s too big for this device to draw. In OneNote, use Print instead of Create PDF, or split the page in two.':'This part of the page couldn’t be drawn.';c.replaceWith(m)}finally{c.task=null}};
  for(let i=1;i<=d.numPages&&el.isConnected;i++){const g=await d.getPage(i),f=g.getViewport({scale:1}),n=Math.max(1,Math.ceil(f.height/f.width/1.6)),w=document.createElement('div'),h=f.height/n;w.className='strips';
   for(let y=0;y<n;y++){const c=document.createElement('canvas');c.g=g;c.y=y*h;c.h=h;c.setAttribute('role','img');c.setAttribute('aria-label','Page '+i+(n>1?', part '+(y+1):''));c.style.aspectRatio=f.width+'/'+h;c.width=c.height=1;w.append(c)}
@@ -88,8 +104,8 @@ const r0=k=>k.done||k.previousSibling.tagName=='IMG';
 /* the lecture with the drawings on it, as a PDF */
 LF.withInk=async(r,name)=>{
  const out=[],shot=async(c,x,p,w,h)=>{for(const s of(await LF.ink(r.id))[p]||[])stroke(x,s,c.width);const b=await new Promise(q=>c.toBlob(q,'image/jpeg',.88));out.push({j:new Uint8Array(await b.arrayBuffer()),W:c.width,H:c.height,w,h})},c=document.createElement('canvas'),x=c.getContext('2d');
- if(r.kind=='img'){const i=await createImageBitmap(new Blob([r.buf],{type:r.type})),k=Math.min(1,2000/i.width);c.width=i.width*k;c.height=i.height*k;x.drawImage(i,0,0,c.width,c.height);await shot(c,x,1,595,595*c.height/c.width)}
- else{const d=await openPdf(r.buf);for(let p=1;p<=d.numPages;p++){const g=await d.getPage(p),b=g.getViewport({scale:1}),v=g.getViewport({scale:Math.min(1500/b.width,Math.sqrt(14e6/(b.width*b.height)))});c.width=v.width;c.height=v.height;await g.render({canvasContext:x,viewport:v}).promise;await shot(c,x,p,b.width,b.height);g.cleanup()}d.destroy()}
+ if(r.kind=='img'){const i=await createImageBitmap(LF.file(r)),k=Math.min(1,2000/i.width);c.width=i.width*k;c.height=i.height*k;x.drawImage(i,0,0,c.width,c.height);await shot(c,x,1,595,595*c.height/c.width)}
+ else{const d=await openPdf(LF.file(r));for(let p=1;p<=d.numPages;p++){const g=await d.getPage(p),b=g.getViewport({scale:1}),v=g.getViewport({scale:Math.min(1500/b.width,Math.sqrt(14e6/(b.width*b.height)))});c.width=v.width;c.height=v.height;await g.render({canvasContext:x,viewport:v}).promise;await shot(c,x,p,b.width,b.height);g.cleanup()}d.destroy()}
  return new File([pdf(out)],name,{type:'application/pdf'})};
 
 /* ---------- study sheet ---------- */

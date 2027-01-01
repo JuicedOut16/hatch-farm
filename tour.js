@@ -27,7 +27,7 @@ const TOURS={
  {n:6,at:'#qq',t:'Write less, get full questions',d:'Write “Clinical signs of” once under a disease, then list its forms. Each one becomes a full question.'},
  {n:4,at:'#focus',t:'Pick what to focus on',d:'Type or tap something like clinical signs. New questions, flashcards and tests will be about that.'},
  {n:5,at:'[data-do=ans]',t:'Get answers and questions',d:'Real answers from your lecture, with the page they came from. Any I can’t find move to the top, where you can type them or have me research online.'},
- {n:6,at:'[data-m=recall]',t:'Active learning',d:'Type your answer and check it. Tap Open lecture to see the slides beside it, then mark it right or wrong. Rate any question good, bad or “doesn’t make sense”, and I learn what to ask.'},
+ {n:7,at:'[data-m=recall]',t:'Active learning',d:'Your lecture opens beside the question. Tap Hide lecture to test yourself from memory. Type, check, then mark it right or wrong. Rate any question good, bad or “doesn’t make sense”, and I learn what to ask.'},
  {n:4,at:'#cards',t:'Flashcards from your lecture',d:'One tap makes clear questions with answers. Your own questions join them once they have an answer, grouped by topic.'},
  {n:2,at:'[data-do=test]',t:'Practice test',d:'Made from your lecture. Written, multiple choice or both. Star a question to make sure it’s on the test.'},
  {n:3,at:'[data-do=save]',t:'Save your own copy',d:'Send it to OneNote or Files as a question list or as bullet points. Treat this app as a workspace, not your main storage.'}]};

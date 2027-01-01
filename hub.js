@@ -160,30 +160,32 @@ function mark(ok){
  run.i++;run.show=false;run.said='';run.pick=null;finish();keepRun();draw(true);el.scrollTop=0}
 function finish(){if(run.i>=run.items.length){for(const l of new Set(run.items.map(x=>x.lec)))if(S.docs[l]&&run.mode!='miss')edit(l,{done:{...S.docs[l].done,[run.mode]:Date.now()}})}}
 const from=q=>q.st=='out'?`<p class="soft">Not from your lecture. Source: ${q.u?`<a href="${esc(q.u)}" target="_blank" rel="noopener">${esc(q.p)}</a>`:esc(q.p||'outside your lecture')}. Check it before you rely on it.</p>`:q.st=='no'?'<p class="soft">Not in your lecture</p>':q.a&&(q.p||q.st)?`<p class="soft">${q.p?'From '+esc(q.p):''}${q.p&&q.sq&&norm(q.sq)!=norm(q.a)?`: “${esc(q.sq)}”`:''}${q.st=='chk'?`${q.p?'. ':''}This is the closest match, so double-check it.`:''}</p>`:'';
-/* the lecture beside the question, only once she has answered, so it can't give the answer away.
+/* the lecture beside the question. In active learning and missed questions it's there from the start, unless she hid it.
+   For flashcards and tests it opens only after she answers. It never jumps to the answer's page until she has checked.
    She can pick another lecture in the class, such as the copy with her writing on it, and that choice is kept */
 let bookOn=false,bookP=null;
 const books=it=>{const n=S.docs[it?.lec];return n?lecs(n.c).filter(x=>x.file||x.notes):[]},bookId=it=>{const l=books(it),w=(TF.bk||{})[it.lec];return(l.find(x=>x.id==w)||l.find(x=>x.id==it.lec)||l[0])?.id};
-const bookOpen=()=>bookOn&&run&&run.show&&run.i<run.items.length&&page()=='run'&&!!bookId(run.items[run.i]);
+const bookTyped=()=>run&&(run.mode=='recall'||run.mode=='miss'),bookCan=()=>!!run&&(bookTyped()||run.show),bookWant=()=>bookTyped()?TF.side!==0:bookOn;
+const bookOpen=()=>bookWant()&&bookCan()&&run.i<run.items.length&&page()=='run'&&!!bookId(run.items[run.i]);
 const bookPage=it=>{let p=it.p;if(!/\d/.test(p||'')&&S.docs[it.lec])p=BRAIN.passage(indexOf({id:it.lec,...S.docs[it.lec]}),it.q,it.a)?.p;const m=/(?:page|slide)s?\s*(\d+)/i.exec(p||'');return m?+m[1]:0};
 const bookView=it=>{const l=books(it),id=bookId(it);return`<div class="side" id="lecv">${l.length>1?`<label>Lecture<select id="bkw">${l.map(x=>`<option value="${x.id}"${x.id==id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`:''}<div id="paper" tabindex="0" aria-label="Lecture"></div></div>`};
 async function bookFill(old){
  const it=run.items[run.i],id=bookId(it),b=$('#paper');LF.tool.on=false;
- const go=()=>{const n=id==it.lec?bookPage(it):0,k=n&&$('#paper')?.children[n-1];if(k){const q=$('#paper');q.scrollTop+=k.getBoundingClientRect().top-q.getBoundingClientRect().top-10}};
- if(old&&old.full&&old.lec==id){const t=old.at||0;old.classList.remove('drawing');b.replaceWith(old);old.scrollTop=t;if(old.ask!=it.q)go();old.ask=it.q;bookP=old;return}
- b.lec=id;b.ask=it.q;bookP=b;b.onscroll=()=>b.at=b.scrollTop;if(LF.now(id)===undefined)b.textContent='Opening the lecture…';
+ const go=()=>{if(!run?.show||run.items[run.i]!==it)return;$('#paper').ask=it.q;const n=id==it.lec?bookPage(it):0,k=n&&$('#paper')?.children[n-1];if(k){const q=$('#paper');q.scrollTop+=k.getBoundingClientRect().top-q.getBoundingClientRect().top-10}};
+ if(old&&old.full&&old.lec==id){const t=old.at||0;old.classList.remove('drawing');b.replaceWith(old);old.scrollTop=t;bookP=old;if(old.ask!=it.q)go();return}
+ b.lec=id;bookP=b;b.onscroll=()=>b.at=b.scrollTop;if(LF.now(id)===undefined)b.textContent='Opening the lecture…';
  const f=await LF.get(id);if(!b.isConnected)return;
  if(!f){b.textContent=S.docs[id].notes||'This lecture’s file isn’t on this device. Upload it again on the lecture’s page.';return}
- try{await LF.view(f,b);if(b.isConnected){b.full=true;go()}}catch{b.textContent='Couldn’t show this file.'}}
+ try{await LF.view(f,b);b.full=true;if(b.isConnected){const now=run?.items[run.i];if(now===it)go();else if(now&&bookOpen())bookFill(b)}}catch{b.textContent='Couldn’t show this file.'}}
 function runView(){
  if(!run)return home();
  const title=STEPS.find(s=>s[0]==run.mode)[1],bk=back(S.docs[run.from]?run.from:'','Save and leave');
  if(run.i>=run.items.length){const m=missed(scope(run.from));
   return`<h2>${title} done</h2><section class="box mid"><p class="score">${run.mode=='miss'?'All cleared':`${run.right} of ${run.total}`}</p><p>${run.mode=='miss'?'You got every missed question right.':run.bad.length?'The ones you missed are saved for review.':'You got every one right.'}</p>${run.bad.length&&run.mode!='miss'?`<ul>${run.bad.map(q=>`<li>${esc(q)}</li>`).join('')}</ul>`:''}<div class="row">${m?'<button class="go" data-do="redo">Review missed questions</button>':''}<button data-do="end">${m?'Later':'Done'}</button></div>${scope(run.from).some(unsaved)?'<p class="soft">This changed your lecture. Remember to save your copy.</p>':''}</section>`}
  const it=run.items[run.i],mc=it.o&&run.mode=='test',left=run.items.length-run.i;
- const B=bookOpen();return`<div class="row top">${bk}<b>${run.mode=='miss'?left+' left':`${run.i+1} of ${run.items.length}`}</b></div>${B?'<div class="split rb">':''}<section class="box"><p class="soft">${title}${S.docs[it.lec]?', '+esc(S.docs[it.lec].name):''}</p>${it.g?`<p class="topic">${esc(it.g)}</p>`:''}<p class="ask">${esc(it.q)}</p>`+
+ const B=bookOpen();return`<div class="row top">${bk}<b>${run.mode=='miss'?left+' left':`${run.i+1} of ${run.items.length}`}</b>${bookCan()&&books(it).length?`<button data-do="book" aria-pressed="${B}">${B?'Hide lecture':'Show lecture'}</button>`:''}</div>${B?'<div class="split rb">':''}<section class="box"><p class="soft">${title}${S.docs[it.lec]?', '+esc(S.docs[it.lec].name):''}</p>${it.g?`<p class="topic">${esc(it.g)}</p>`:''}<p class="ask">${esc(it.q)}</p>`+
  (mc?`<div class="opts">${it.o.map((o,i)=>`<button data-do="pick" data-i="${i}"${run.show?' disabled':''} class="${run.show?o==it.a?'yes':i===run.pick?'no':'':''}">${esc(o)}${run.show&&o==it.a?' ✓':run.show&&i===run.pick?' ✗':''}</button>`).join('')}</div>`:run.mode=='cards'?'':run.show?(run.said?`<p><b>You said</b><br>${esc(run.said)}</p>`:''):`<label>Your answer, from memory<textarea id="said" rows="3" placeholder="Type your answer">${esc(run.said)}</textarea></label>`)+
- (run.show?`${mc?'':it.a?`<div class="ans"><b>Answer</b><br>${back2(it.a)}</div>${from(it)}`:'<p class="ans">No answer saved for this one. Mark it from what you know.</p>'}${it.w?`<p class="soft">${esc(it.w)}</p>`:''}<p id="why" hidden></p><div class="row">${mc?`<button class="go" data-do="${it.o[run.pick]==it.a?'got':'miss'}">Next</button>`:`<button class="go" data-do="got">Right</button><button class="go bad" data-do="miss">Wrong</button>`}<button data-do="why">${sample?'Explain this':'Show me the sentence'}</button>${books(it).length?`<button data-do="book" aria-pressed="${B}">${B?'Hide lecture':'Open lecture'}</button>`:''}</div>`
+ (run.show?`${mc?'':it.a?`<div class="ans"><b>Answer</b><br>${back2(it.a)}</div>${from(it)}`:'<p class="ans">No answer saved for this one. Mark it from what you know.</p>'}${it.w?`<p class="soft">${esc(it.w)}</p>`:''}<p id="why" hidden></p><div class="row">${mc?`<button class="go" data-do="${it.o[run.pick]==it.a?'got':'miss'}">Next</button>`:`<button class="go" data-do="got">Right</button><button class="go bad" data-do="miss">Wrong</button>`}<button data-do="why">${sample?'Explain this':'Show me the sentence'}</button></div>`
  :mc?'':`<div class="row"><button class="go" data-do="show">${run.mode=='cards'?'Flip card':'Check my answer'}</button></div>`)+`<div class="how"><p class="soft">How is this question?</p>${rateBar(it.q)}</div></section>${B?bookView(it)+'</div>':''}`}
 
 /* ---------- pages ---------- */
@@ -271,11 +273,11 @@ async function upload(files){
  up={p,m:'Reading your file…',on:1};draw(true);
  const show=m=>{up.m=m;const b=$('#upm');if(b)b.textContent=m},good=[],why=[];
  for(const[i,f]of[...files].entries()){show(`Reading ${f.name}…`);
-  if(f.size>8e7){why.push(f.name+' is too big. Keep files under 80 MB.');continue}
+  if(f.size>(/\.pdf$/i.test(f.name)||f.type=='application/pdf'?3e8:8e7)){why.push(`${f.name} is ${Math.round(f.size/1e6)} MB. The limit is 300 MB for a PDF and 80 MB for anything else.`);continue}
   let id=p,name=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim().slice(0,80)||'Lecture';
   if(many){let x=lecs(p).find(n=>n.name==name);/* a different file with the same name is a second copy, such as one with her writing on it. Keep both */
-   const had=x?.file&&await LF.get(x.id);if(had?.buf&&had.buf.byteLength!=f.size){const base=name;let k=2;while((x=lecs(p).find(n=>n.name==base+' '+k))&&x.file?.size!=f.size)k++;name=base+' '+k}id=x?x.id:'n'+(Date.now()+i)}
-  try{if(S.docs[id]?.file&&S.docs[id].file.name!=f.name)await LF.dropInk(id);const r=await LF.put(id,f,(a,b)=>show(`Reading ${f.name}, page ${a} of ${b}…`)),w=LF.words(r),file={name:f.name,size:f.size,n:r.pages.length,unit:r.unit,scan:w<40*r.pages.length&&w<2000&&r.kind!='text'?1:0};
+   const had=x?.file&&await LF.get(x.id);if(LF.file(had)&&LF.file(had).size!=f.size){const base=name;let k=2;while((x=lecs(p).find(n=>n.name==base+' '+k))&&x.file?.size!=f.size)k++;name=base+' '+k}id=x?x.id:'n'+(Date.now()+i)}
+  try{if(S.docs[id]?.file&&S.docs[id].file.name!=f.name)await LF.dropInk(id);const r=await LF.put(id,f,(a,b)=>show(b?`Reading ${f.name}, page ${a} of ${b}…`:`Saving ${f.name} on this device…`)),w=LF.words(r),file={name:f.name,size:f.size,n:r.pages.length,unit:r.unit,scan:w<40*r.pages.length&&w<2000&&r.kind!='text'?1:0};
    if(S.docs[id])edit(id,{file});else put(id,{t:'n',c:p,name,at:Date.now()+i,qs:[],notes:'',done:{},file});good.push({id,name,scan:file.scan,kept:r.kept})}
   catch(e){const k=e?.message,x=f.name.split('.').pop();why.push(k=='offline'?'Connect to the internet to open PDFs the first time.':k=='empty'||k=='gone'?`${f.name} came in empty. Open it in Files first so it finishes downloading, then upload it again.`:k=='slow'?`${f.name} took too long to read. Try again, or save it as a smaller PDF.`:e?.name=='PasswordException'?`${f.name} has a password on it. Save a copy without one.`:/^(ppt|doc|key|pages)$/i.test(x)?`${f.name} is an older format. Save it as a PDF and upload that.`:`Couldn’t open ${f.name}. (${String(e?.name||'Error').slice(0,40)}: ${String(k||'').slice(0,90)})`)}}
  up={p,good,why};draw(true);say(good.length?pl(good.length,'lecture')+' ready.':why[0]||'Nothing was uploaded.')}
@@ -312,10 +314,10 @@ const DO={
  async save(){const id=page();if(ready?.id!=id){say('Making your copy…');
    /* one sheet for a lecture or class; from the hub's first page, one for each class */
    const f=[],l=group(id).filter(n=>S.docs[n.c]);for(const k of id?[id]:[...new Set(l.map(n=>n.c))]){const nm=titleOf(k).replace(/[\\/:*?"<>|]/g,' ').trim()+' study sheet.';f.push(await LF.make(TF.copy,nm,titleOf(k),subOf(k),sheet(k)))}
-   for(const n of l){const x=await LF.get(n.id);if(x?.buf){f.push(new File([x.buf],x.name,{type:x.type}));await LF.ink(n.id);if(LF.drawn(x))f.push(await LF.withInk(x,x.name.replace(/\.[^.]+$/,'')+' with my drawing.pdf'))}}ready={id,f,l:l.map(n=>[n.id,sig(n.id)])}}
+   for(const n of l){const x=await LF.get(n.id);if(LF.file(x)){f.push(new File([LF.file(x)],x.name,{type:x.type}));await LF.ink(n.id);if(LF.drawn(x))f.push(await LF.withInk(x,x.name.replace(/\.[^.]+$/,'')+' with my drawing.pdf'))}}ready={id,f,l:l.map(n=>[n.id,sig(n.id)])}}
   try{const r=await LF.save(ready.f,dl);if(r=='again'){draw(true);return say('Your copy is ready. Tap once more to save it.')}if(r!='no'){for(const[k,v]of ready.l)if(S.docs[k])edit(k,{copy:v});say(r=='saved'?'Saved. In OneNote, use Insert, then File.':'Copy sent.')}}catch{say('It wasn’t saved. Try again.')}ready=null;draw(true)},
  copyall(){const id=page();copy(titleOf(id)+'\n'+subOf(id)+'\n\n'+sheet(id).map(LF.plain).join('\n'),'Copied. Paste it into a OneNote page.')},
- book(){bookOn=!bookOn;draw(true);if(bookOn&&innerWidth<=760)$('#lecv')?.scrollIntoView({block:'start'})},upx(){up=null;draw(true)},ink(b){LF.tool.k=b.dataset.k;rebar()},inkc(b){LF.tool.c=b.dataset.c;rebar()},inku(){if(!LF.undo($('#paper')))say('Nothing to undo.')},inkon(){LF.tool.on=!LF.tool.on;rebar();if(!LF.tool.on)LF.flushInk()},
+ book(){if(bookTyped()){TF.side=bookWant()?0:1;X.keep()}else bookOn=!bookOn;draw(true);if(bookOpen()&&innerWidth<=760)$('#lecv')?.scrollIntoView({block:'start'})},upx(){up=null;draw(true)},ink(b){LF.tool.k=b.dataset.k;rebar()},inkc(b){LF.tool.c=b.dataset.c;rebar()},inku(){if(!LF.undo($('#paper')))say('Nothing to undo.')},inkon(){LF.tool.on=!LF.tool.on;rebar();if(!LF.tool.on)LF.flushInk()},
  unplan(){const r=plan?.raw;plan=null;draw(true);if($('#qq'))$('#qq').value=r||''},bul(){onLines(l=>/^\s*•/.test(l)?l.replace(/^(\s*)•\s*/,'$1'):l.replace(/^(\s*)(?:[-*◦▪]\s+)?/,'$1• '))},ind(b){const k=+b.dataset.v;onLines(l=>k>0?'    '+(/^\s*$/.test(l)?'• ':'')+l:l.replace(/^(?:\t| {1,4})/,''))},
  rate(b){const id=b.dataset.q,v=b.dataset.r=='x'?'x':+b.dataset.r,it=id?null:run?.items[run.i],L=id?page():it?.lec,d=S.docs[L],x=id?d?.qs.find(q=>q.id==id):it;if(!x)return;
    const was=rated(x.q),r=was===v?0:v;X.pref.rate=[...rates().filter(o=>norm(o.q)!=norm(x.q)),...(r?[{q:x.q.slice(0,300),r}]:[])].slice(-120);X.keep();
