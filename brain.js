@@ -59,9 +59,23 @@ const EMPTY=new Set(terms('clinical common general important various several dif
 BRAIN.real=(a,q)=>{const Q=terms(q),A=terms(String(a||''));return A.some(w=>!EMPTY.has(w)&&!Q.some(x=>near(x,w)))||/\d/.test(a||'')&&!/\d/.test(q)||/\b(no|none|not|never|yes)\b/i.test(a||'')&&!/\b(no|none|not|never)\b/i.test(q)&&words(a).length>0};
 /* everything the lecture states outright, as questions with answers. Made once for each lecture */
 const facts=(I,name)=>{if(I.facts)return I.facts;const t=BRAIN.taste;BRAIN.taste=()=>0;try{return I.facts=BRAIN.cards(I,999,[],name).filter(x=>!x.rev)}finally{BRAIN.taste=t}};
+/* "the ocular form of Marek's disease" has to be answered from what the lecture says about the ocular form, never another form */
+const FORMS=[['neuro\\w*','nervous','neural'],['ocular','eye','ophthalmic'],['cutaneous','skin','dermal'],['visceral'],['enteric','intestinal','gastrointestinal','gi'],['respiratory','pulmonary'],['cardiac','myocardial'],['reproductive'],['septicemic'],['systemic'],['per-?acute'],['sub-?acute'],['acute'],['chronic'],['latent'],['wet','effusive'],['dry','non-?effusive'],['velogenic'],['mesogenic'],['lentogenic'],['mild'],['moderate'],['severe'],['bubonic'],['pneumonic'],['localized'],['generalized']],FW='(?:form|type|stage|phase|strain|variant|presentation|manifestation)s?';
+const ofForm=(I,q,m)=>{const f=m[1].trim().toLowerCase(),rx=l=>new RegExp('(?<![\\p{L}-])(?:'+l.join('|')+')(?![\\p{L}-])','iu'),own=FORMS.find(l=>rx(l).test(f))||[f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')],is=rx(own),others=FORMS.filter(l=>l!=own).map(l=>new RegExp(rx(l).source+'(?: '+FW+')','iu')),other=t=>others.some(r=>r.test(t)),named=t=>FORMS.filter(l=>rx(l).test(t)).length,
+  signs=/sign|symptom|lesion|finding|feature|characteristic|^what is the/i.test(q),kind=terms(q.replace(/ of the .*/i,'')).filter(w=>SAME[w]),dz=terms(q.replace(m[0],' ').replace(/^.*? of /i,'')).filter(w=>!PLAIN.test(w)&&!SAME[w]),about=s=>!kind.length||kind.some(w=>hit(I,w,s)),short=t=>words(t).length<8&&!/[.!?]$/.test(t),out=[];
+ const pgk=pi=>I.U.filter(u=>u.pi==pi).reduce((s,u)=>(u.k.forEach(w=>s.add(w)),s),new Set),label=t=>short(t)&&(part(end(t))||new RegExp(FW+'$','i').test(end(t)));
+ I.U.forEach((u,i)=>{if(!is.test(u.t))return;const t=u.t,c=t.match(/^([^:]{2,60}):\s*(.+)$/),head=new Set([...u.hk,...terms(I.U.find(y=>y.pi==u.pi)?.t||'')]),near1=pgk(u.pi);let a='',e=t,low=false;
+  if(c&&is.test(c[1])&&!other(c[1])){a=c[2];low=!signs&&!about(new Set([...u.k,...head]));if(low)return}
+  else if(short(t)&&named(t)<2||u.head&&!other(t)){const l=[];let on=null;for(let k=i+1;k<I.U.length&&l.length<12;k++){const y=I.U[k];if(y.pi!=u.pi||short(y.t)&&(other(y.t)||FORMS.some(r=>r!=own&&new RegExp('^(?:the )?'+rx(r).source+'$','iu').test(end(y.t)))))break;
+     if(part(end(y.t))&&short(y.t)){if(on)break;on=about(y.k);if(on)l.length=0;continue}if(on===false)continue;l.push(y)}
+   if(!l.length||!on&&!signs&&!about(new Set([...u.k,...head])))return;a=l.map(y=>y.t).join(l.length>1&&l.every(y=>words(y.t).length<14&&!/[.!?]$/.test(y.t))?'; ':' ');e=t+': '+a}
+  else if(!other(t)&&named(t)<2&&!short(t)){if(!signs&&!about(u.k))return;a=t;low=!about(u.k)}else return;
+  a=cap(a).slice(0,600);if(BRAIN.real(a,q))out.push({a,p:u.p,s:t,e,low,v:(low?0:2)+(!dz.length||dz.some(w=>hit(I,w,near1))?1:dz.some(w=>hit(I,w,I.topic))?.5:-9)+(about(u.k)?.5:0)})});
+ const b=out.sort((x,y)=>y.v-x.v)[0];if(!b||b.v<0)return null;const{v,...r}=b;return r};
 /* an answer in the lecture's own words, or null when the lecture doesn't cover it. Blank is better than wrong:
    the thing asked about and the kind of fact asked for both have to be there */
 BRAIN.answer=(I,q,name='')=>{q=q.replace(/\b(the|are) \d{1,2} (?=[a-z])/i,'$1 ');const sh=typeof SHEET!='undefined',key=t=>{const l=[...new Set(terms(t))].filter(w=>!PLAIN.test(w)),m=l.filter(w=>!WHO.has(w));return m.length?m:l},T=key(q),same=(a,b)=>near(a,b)||!!SAME[a]?.includes(b);
+ const fm=q.match(new RegExp('\\bthe ((?:(?!the\\b)[\\p{L}-]+ ){1,3})'+FW+'(?![\\p{L}])','iu'));if(fm&&!/^(different|various|main|common|clinical|most common|two|three|four|five|six)\b/i.test(fm[1])&&!/\bof\b/i.test(fm[1]))return ofForm(I,q,fm);
  if(T.length&&sh){const m=facts(I,name).map(x=>{const f=key(x.q);return{x,s:Math.min(T.filter(w=>f.some(y=>same(w,y))).length/T.length,f.filter(w=>T.some(y=>same(w,y))).length/(f.length||1))}}).sort((a,b)=>b.s-a.s)[0];if(m&&m.s>=.75&&BRAIN.real(m.x.a,q))return{a:m.x.a,p:m.x.p,s:m.x.s,e:m.x.e||m.x.s}}
  const kind=T.filter(w=>SAME[w]),top=T.filter(w=>!SAME[w]),F=BRAIN.find(I,q).filter(x=>x.cover>=.6);
  for(const x of F.slice(0,8)){const u=x.u,by=new Set([...u.k,...u.hk]),wide=new Set([...by,...terms(I.U.find(y=>y.pi==u.pi)?.t||''),...I.topic]);

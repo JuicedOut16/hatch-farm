@@ -25,7 +25,10 @@ const NUMS='two three four five six seven eight nine ten'.split(' '),many=w=>({e
 const count=s=>{let m=s.match(/^(rx|tx|sx|dx|ddx|cs|c\/s)\.?\s*[([]?\s*[x×]?\s*(\d{1,2})\s*[)\]]?$/i)||s.match(/^(.+?)[\s([]+[x×]\s?(\d{1,2})[)\]]?$/i);if(m&&+m[2]>1)return{n:+m[2],s:m[1].trim(),sure:1};
  m=s.match(/^(.+?)\s*[([](\d{1,2})[)\]]$/);if(m&&+m[2]>1)return{n:+m[2],s:m[1]};
  m=s.match(/^(\d{1,2}|[a-z]+)\s+(.+)$/i);const n=m&&(+m[1]||NUMS.indexOf(m[1].toLowerCase())+2);return m&&n>1&&(+m[1]||NUMS.includes(m[1].toLowerCase()))?{n,s:m[2]}:null};
-const aspect=(s,loose)=>{const c=count(bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,''));if(c){const a=aspect(c.s,loose);if(a)return{...a,t:c.n+' '+many(a.t),many:1,prep:a.t=='diagnosis'?'for':a.prep};if(c.sure&&!full(c.s)&&!frag(c.s))return{t:c.n+' '+low(c.s),many:1,prep:'in',tail:''}}s=bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,'');const k0=s.toLowerCase().replace(/\.$/,'');if(SHORT[k0])s=SHORT[k0];if(!s)return null;const m=s.match(/^(.+?)( (?:in|during|with|by|between|among|on) .+)?$/i);
+/* "Clinical signs of" is the start of a question, and each line under it finishes it */
+const OPEN=/\s+(?:of|for|in|with|to)(?: the)?\s*(?:[:;…–—?-]|\.{2,})*\s*$/i,stem=s=>OPEN.test(s)&&!!aspect0(s.replace(OPEN,''),true);
+const aspect=(s,loose)=>stem(s)?aspect0(s.replace(OPEN,''),loose):aspect0(s,loose);
+const aspect0=(s,loose)=>{const c=count(bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,''));if(c){const a=aspect0(c.s,loose);if(a)return{...a,t:c.n+' '+many(a.t),many:1,prep:a.t=='diagnosis'?'for':a.prep};if(c.sure&&!full(c.s)&&!frag(c.s))return{t:c.n+' '+low(c.s),many:1,prep:'in',tail:''}}s=bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,'');const k0=s.toLowerCase().replace(/\.$/,'');if(SHORT[k0])s=SHORT[k0];if(!s)return null;const m=s.match(/^(.+?)( (?:in|during|with|by|between|among|on) .+)?$/i);
  for(const[h,tail]of[[s,''],[m[1],m[2]||'']]){const one=x=>{x=x.toLowerCase().trim();x=SHORT[x]||x;if(KIND.has(x))return[x,...KIND.get(x)];const r=x.match(new RegExp(`^(${MODS}) (.+)$`));if(r&&one(r[2]))return[x,...one(r[2]).slice(1)];if(loose&&!WH.test(x))for(let i=x.indexOf(' ');i>0&&wc(x.slice(0,i))<4;i=x.indexOf(' ',i+1)){const e=KIND.get(x.slice(i+1));if(e&&!/^(of|the|in|for|and|a|no|is|are|has)\b| (of|the|in|for|and|is|are|has)$/.test(x.slice(0,i)))return[x,...e]}return null};
   const a=one(h);if(a)return{t:/^[A-Z]{2,}|\d/.test(h)?h:a[0].length==h.length?low(h):a[0],many:a[1],prep:a[2],tail};
   const l=h.split(/\s*(?:,|\/|&|\band\b)\s*/i).filter(Boolean);if(l.length>1&&l.length<6){const b=l.map(one);if(b.every(Boolean))return{t:b.slice(0,-1).map(x=>x[0]).join(', ')+' and '+b.at(-1)[0],many:1,prep:b.at(-1)[2],tail}}}
@@ -72,8 +75,27 @@ SHEET.ask=(s,t,path='')=>{s=clean(s).replace(/^(and|also|then) /i,'');const head
  if(/^(.+) (?:vs\.?|versus) (.+)$/i.test(body))return`How do ${low(body.replace(/ (vs\.?|versus) /i,' and '))} compare in ${t}?`;
  return wc(body)>4||/[.!]$/.test(s)?`Can you explain this about ${t}: ${low(body)}?`:`What should you know about ${low(body)} in ${t}?`};
 
+/* ---- "neurological form" under "clinical signs of" under "Marek's disease" ---- */
+const FORMW='form|type|stage|phase|strain|variant|pathotype|serotype|subtype|syndrome|presentation|manifestation|version',FORM=new RegExp(`\\b(${FORMW})s?$`,'i'),
+ FADJ=/^(?:(?:per|sub)?acute|chronic|ocular|cutaneous|neurologic(?:al)?|neuro|visceral|nervous|respiratory|enteric|intestinal|gastrointestinal|gi|cardiac|renal|hepatic|pulmonary|systemic|localized|generalized|dermal|skeletal|muscular|reproductive|urinary|abortive|septicemic|bubonic|pneumonic|wet|dry|effusive|non-?effusive|mild|moderate|severe|latent|subclinical|clinical|early|late|juvenile|adult[- ]onset|classic(?:al)?|atypical|typical|primary|secondary|congenital|acquired|hereditary|\w+genic|cns)$/i,
+ SUFF=/^[a-z-]+(?:al|ic|ous|ar|ive|ary|ory|oid|ular|ed)$/i,
+ WHO=/^(?:(?:young|old|older|adult|neonatal|newborn|pregnant|lactating|juvenile|mature|unvaccinated|vaccinated|laying|broiler|dairy|beef|small|large|senior) )*(?:puppies|puppy|dogs?|cats?|kittens?|adults?|neonates?|newborns?|foals?|calves|calf|cattle|cows?|bulls?|horses?|mares?|pigs?|piglets?|sows?|swine|sheep|lambs?|goats?|kids|chickens?|chicks?|hens?|layers|broilers|turkeys?|poults?|ducks?|ducklings?|birds?|poultry|parrots?|rabbits?|ferrets?|humans?|people|ruminants?|wildlife|camelids?|llamas?|alpacas?|reptiles?|fish|rodents?|guinea pigs?|ponies)$/i;
+const formy=(x,more)=>{x=bare(x).replace(/^the /i,'');return wc(x)<7&&!full(x)&&!frag(x)&&!/[.!]$/.test(x)&&(FORM.test(x)||FADJ.test(x)||WHO.test(x)||!!more&&SUFF.test(x))};
+/* the thing a line names, said in full: "the neurological form of Marek's disease" */
+const thing=(x,t,w='form')=>{x=bare(x).replace(/^the /i,'');const n=low(x);return /^(type|stage|grade|phase|class|group) \w{1,3}$/i.test(x)?`${n} ${t}`:FORM.test(x)?says(x,t)?`the ${n}`:`the ${n} of ${t}`:FADJ.test(x)||SUFF.test(x)?`the ${n} ${w} of ${t}`:says(x,t)?n:`${n} in ${t}`};
+const LISTS={types:'type',forms:'form',stages:'stage',phases:'phase',strains:'strain',serotypes:'serotype'};
+const joined=(x,a,t,sibs,open)=>{x=bare(x);if(wc(x)>6||full(x)||frag(x)||/[.!]$/.test(x))return'';const l=LISTS[a.t.split(' ').at(-1)];
+ if(l)return FORM.test(x)||FADJ.test(x)||SUFF.test(x)?`What is ${thing(x,t,l)}?`:says(x,t)?`What is ${low(x)}?`:`What is ${low(x)} (a ${l} of ${t})?`;
+ const more=open||sibs.some(y=>formy(y));if(!more)return'';
+ return WHO.test(x)?SHEET.ask(a.t+' in '+low(x),t):SHEET.ask(a.t,thing(x,t))};
+/* "how do you treat" with lines under it */
+const VERB=/^(?:(?:how|when|why|where) (?:do|would|can|should|could) (?:you|we|i|vets) \w+|(?:what|which \w+|what \w+) (?:causes?|treats?|prevents?|transmits?|spreads?))$/i;
+/* with no indents, a line such as "Clinical signs of" still takes the forms listed after it */
+const nest=l=>{const o=[];for(let i=0;i<l.length;i++){const n=l[i];o.push(n);if(!stem(n.s)||n.c.length||n.a)continue;let f=0;
+  while(l[i+1]){const x=l[i+1],y=l[i+2],ok=formy(x.s,1);if(x.c.length||full(x.s)||frag(x.s)||aspect(x.s)||x.gap||wc(x.s)>6||!ok&&(f||y&&(aspect(y.s)||frag(y.s))))break;f||=ok;n.c.push(x);i++}}return o};
+
 /* ---- finding what sits under what ---- */
-const MARK=[[/^[•●∙·⦁]\s*/,'b1'],[/^(?:[◦○▫]\s*|o\s+(?=\S))/,'b2'],[/^[▪■§❖➢►▸‣✓✔]\s*/,'b3'],[/^[-–—]\s+/,'b4'],[/^\*\s+/,'b5'],[/^(?:q(?:uestion)?\s*)?\d{1,3}\s*[.):]\s*(?!\d)/i,'n'],[/^\(?[ivx]{2,4}[.)]\s+/i,'r'],[/^\(?[a-z][.)]\s+/i,'l']];
+const MARK=[[/^[•●∙·⦁]\s*/,'b1'],[/^(?:[◦○▫]\s*|o\s+(?=\S))/,'b2'],[/^[▪■§❖➢►▸‣✓✔]\s*/,'b3'],[/^[-–—]\s+/,'b4'],[/^[-–—]{2,}\s*(?=\S)/,'b6'],[/^\*\s+/,'b5'],[/^(?:q(?:uestion)?\s*)?\d{1,3}\s*[.):]\s*(?!\d)/i,'n'],[/^\(?[ivx]{2,4}[.)]\s+/i,'r'],[/^\(?[a-z][.)]\s+/i,'l']];
 const parse=t=>{const L=[];let gap=false;
  for(const raw of String(t).replace(/\u00a0/g,' ').split(/\r?\n/)){if(!raw.trim()){gap=true;continue}const w=raw.match(/^[\t ]*/)[0].replace(/\t/g,'    ').length;let s=raw.trim(),k='';for(const[r,n]of MARK)if(r.test(s)&&s.replace(r,'')){s=s.replace(r,'');k=n;break}
   if(k=='l'&&/^\(?i[.)]/i.test(raw.trim())&&!L.some(x=>x.k=='l'&&Math.abs(x.w-w)<2))k='r';
@@ -86,24 +108,24 @@ const parse=t=>{const L=[];let gap=false;
 const tree=L=>{const root={c:[]},st=[];for(const n of L){while(st.length){const t=st.at(-1);if(t.w>n.w+1){st.pop();continue}if(Math.abs(t.w-n.w)<2){if(t.k==n.k||!n.k||st.slice(0,-1).some(x=>Math.abs(x.w-n.w)<2&&x.k==n.k)){st.pop();continue}}break}
   (st.at(-1)||root).c.push(n);st.push(n)}return root.c};
 /* lines pasted with no indents: a short title, then the lines that belong to it */
-const regroup=(l,gaps)=>{const o=[];let cur=null;l.forEach((n,i)=>{const x=l[i+1];if(n.c.length){cur=null;o.push(n);return}
+const regroup=(l,gaps)=>{const o=[];let cur=null;l.forEach((n,i)=>{const x=l[i+1];if(n.c.length&&stem(n.s)&&cur){cur.c.push(n);return}if(n.c.length){cur=null;o.push(n);return}
   /* a line that names its own subject stands by itself, with any plain statements after it as the answer */
   if(whole(n.s)&&!full(n.s)){o.push(n);if(x&&!x.c.length&&!titleish(x.s)&&!full(x.s)&&!frag(x.s)&&!aspect(x.s)&&!whole(x.s)&&!YES.test(x.s))cur=n;return}
-  if(titleish(n.s)&&x&&!x.c.length&&!titleish(x.s)&&!(gaps&&x.gap)){cur=n;o.push(n);return}
+  if(titleish(n.s)&&x&&(!x.c.length||stem(x.s)&&(x.k==n.k||!n.k&&!x.k))&&!titleish(x.s)&&!(gaps&&x.gap)){cur=n;o.push(n);return}
   if(titleish(n.s)&&x&&x.c.length){cur=null;o.push(n);return}
   if(gaps&&n.gap&&full(n.s))cur=null;
   if(cur)cur.c.push(n);else o.push(n)});return o};
 /* does a line make sense on its own, as a question? "RX2", "Etiology" and a bare title don't */
 SHEET.clear=q=>{q=clean(String(q));if(/_{3,}/.test(q))return true;const m=q.match(/^what(?:'s|’s| is| are) (.+?)\?*$/i);return full(q)&&wc(q)>2&&!aspect(q)&&!(m&&aspect(m[1]))};
 SHEET.aspect=aspect;
-SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.length*.6,out=[];let roots=tree(L);roots=regroup(roots,gaps);
- const add=(q,a,t)=>out.push({q:q.slice(0,600),a:(a||'').slice(0,1500),g:t?cap(bare(t).replace(/^the /,'')).slice(0,90):''});
+SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.length*.6,out=[];let roots=tree(L);const deep=l=>{for(const n of l)n.c=deep(n.c);return nest(l)};roots=regroup(deep(roots),gaps);const TOP=new Map;
+ const add=(q,a,t)=>out.push({q:q.slice(0,600),a:(a||'').slice(0,1500),g:(t=TOP.get(t)||t)?cap(bare(t).replace(/^the /,'')).slice(0,90):''});
  /* lines under a line are more to ask about, never its answer. Only a line that starts with "Answer:" is one */
- const about=(x,a,t)=>full(x)?SHEET.ask(x,t):/^(in|during|with|by|between|among|on) /i.test(x)&&wc(x)<8?SHEET.ask(a.t+' '+x,t):wc(x)>6||/[.!]$/.test(x)?`Can you explain this about the ${a.t} ${a.prep} ${t}: ${low(bare(x.replace(/[.!]+$/,'')))}?`:`What is the link between ${low(bare(x))} and the ${a.t} ${a.prep} ${t}?`;
+ const about=(x,a,t,sibs=[],open=false)=>joined(x,a,t,sibs,open)||(full(x)?SHEET.ask(x,t):/^(in|during|with|by|between|among|on) /i.test(x)&&wc(x)<8?SHEET.ask(a.t+' '+x,t):wc(x)>6||/[.!]$/.test(x)?`Can you explain this about the ${a.t} ${a.prep} ${t}: ${low(bare(x.replace(/[.!]+$/,'')))}?`:`What is the link between ${low(bare(x))} and the ${a.t} ${a.prep} ${t}?`);
  const prompt=(n,up)=>!!(n.a||full(n.s)||frag(n.s)||whole(n.s)||aspect(n.s,up)||aspect((n.s.match(/^([^:?]{2,60}):\s+\S/)||[,''])[1],up)||YES.test(n.s));
  const walk=(n,t,path)=>{const s=n.s,colon=s.match(/^([^:?]{2,60}):\s+(.+)$/),key=colon&&aspect(colon[1],!!t);
   /* Etiology: herpesvirus */
-  if(key&&t){const v=colon[2];if(full(v)||frag(v))add(SHEET.ask(v,t,`${t}, ${key.t}`),n.a,t);else add(SHEET.ask(colon[1],t,path),n.a||v,t);for(const x of n.c)add(about(x.s,key,t),x.a,t);return}
+  if(key&&t){const v=colon[2];if(full(v)||frag(v))add(SHEET.ask(v,t,`${t}, ${key.t}`),n.a,t);else add(SHEET.ask(colon[1],t,path),n.a||v,t);for(const x of n.c)add(about(x.s,key,t,n.c.map(y=>y.s)),x.a,t);return}
   if(colon&&!t&&!n.c.length&&titleish(colon[1])&&(full(colon[2])||frag(colon[2])||aspect(colon[2]))){add(SHEET.ask(colon[2],bare(colon[1])),n.a,colon[1]);return}
   const isQ=full(s)||frag(s),own=!isQ&&!aspect(s)&&whole(s),asp=!isQ&&(aspect(s,!!t)||own&&own.a);
   if(!n.c.length){if(isQ||asp||YES.test(s))add(SHEET.ask(s,t,path),n.a,t);
@@ -114,10 +136,16 @@ SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.
   if(isQ||asp){
    /* lines under a question are follow-ups to it */
    const m=s.match(/^what(?:'s|’s| is| are) (?:an? )?([^?]+)\??$/i),sub=!t&&m&&!aspect(m[1],true)?bare(m[1]):'',q=SHEET.ask(s,t,path),top=t||sub||(own?own.t:'');
-   add(q,n.a,top||(n.c.length?bare(s):''));
-   for(const x of n.c){if(!hot.includes(x)){add(top&&asp?about(x.s,asp,top):`${bare(s)}${/\?$/.test(s)?'':'?'} What about ${low(bare(x.s.replace(/[.!]+$/,'')))}?`,x.a,top||bare(s));continue}if(top)walk(x,top,asp?`${top}, ${asp.t}`:'');else{const k=out.length;walk(x,'','');if(out[k]){out[k].g=bare(s);if(IT.test(x.s)||frag(x.s)||aspect(x.s))out[k].q=`${bare(s)}${/\?$/.test(s)?'':'?'} ${out[k].q}`}}}return}
+   const sib=n.c.map(y=>y.s),open=stem(s),verb=isQ&&top&&VERB.test(bare(s.replace(/\?+$/,'')));
+   /* with forms under it, "clinical signs of" is only the start of their questions */
+   if(!(open&&top&&asp&&n.c.length&&!n.a))add(q,n.a,top||(n.c.length?bare(s):''));
+   for(const x of n.c){
+    /* a form with its own lines under it: ask about the form, then its lines */
+    if(top&&asp&&x.c.length&&formy(x.s,open)){add(about(x.s,asp,top,sib,open),x.a,top);const nm=thing(x.s,top);TOP.set(nm,TOP.get(top)||top);for(const y of x.c)walk(y,nm,'');continue}
+    if(top&&asp&&!x.c.length&&!aspect(x.s)){const j=joined(x.s,asp,top,sib,open);if(j){add(j,x.a,top);continue}}
+    if(!hot.includes(x)){add(verb&&wc(bare(x.s))<7?qm(bare(s.replace(/\?+$/,''))+' '+(WHO.test(bare(x.s))?`${top} in ${low(bare(x.s))}`:thing(x.s,top))):top&&asp?about(x.s,asp,top,sib,open):`${bare(s)}${/\?$/.test(s)?'':'?'} What about ${low(bare(x.s.replace(/[.!]+$/,'')))}?`,x.a,top||bare(s));continue}if(top)walk(x,top,asp?`${top}, ${asp.t}`:'');else{const k=out.length;walk(x,'','');if(out[k]){out[k].g=bare(s);if(IT.test(x.s)||frag(x.s)||aspect(x.s))out[k].q=`${bare(s)}${/\?$/.test(s)?'':'?'} ${out[k].q}`}}}return}
   /* a title: never a question by itself. Plain statements under it become one question with them as the answer */
-  const T=LABEL.test(s)?'':bare(s),name=T&&t&&/(form|type|stage|phase)$/i.test(T)&&!says(T,t)?`the ${low(T)} of ${t}`:T,g0=out.length;
+  const T=LABEL.test(s)?'':bare(s),name=T&&t&&(FORM.test(T)||FADJ.test(T))&&!says(T,t)?thing(T,t):T,g0=out.length;if(name!=T)TOP.set(name,TOP.get(t)||t);
   for(const x of n.c){if(cold.includes(x)&&!T)add(SHEET.ask(x.s,''),x.a,'');else walk(x,name,'')}
   if(!T)for(const o of out.slice(g0))o.g||=bare(s)};
  for(const n of roots)walk(n,'','');
