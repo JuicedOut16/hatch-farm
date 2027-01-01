@@ -376,6 +376,7 @@ hub=makeHub({S,keep,put,list,esc,say,dur,day,pref,
 const tour=makeTour({pref,keep,free:k=>ready&&!locked()&&!guest&&!hatchId&&(k=='lecture'||(!T()&&!S.docs.brk&&!pets().some(a=>!a.done)))});
 document.addEventListener('click',e=>{const b=e.target.closest('#tourb,#tourl');if(b)tour.go(b.id=='tourb'?'main':'lecture',true)});
 setInterval(()=>tour.check(),700);
+{let ai=null;if(window.claude?.use)claude.use('sample').then(s=>ai=s).catch(()=>{});$('#helpb').onclick=makeHelp({esc,sample:()=>ai})}
 view();connect();extras();
 /* a worker's clock keeps ticking in background tabs, where page timers are slowed down */
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'],{type:'text/javascript'})));w.onmessage=tick;w.onerror=()=>setInterval(tick,500)}catch{setInterval(tick,500)}

@@ -70,7 +70,7 @@ SHEET.ask=(s,t,path='')=>{s=clean(s).replace(/^(and|also|then) /i,'');const head
   return pre()}
  if(/\?\s*$/.test(s))return pre();
  if(/^(.+) (?:vs\.?|versus) (.+)$/i.test(body))return`How do ${low(body.replace(/ (vs\.?|versus) /i,' and '))} compare in ${t}?`;
- return`What should you know about ${low(body)} in ${t}?`};
+ return wc(body)>4||/[.!]$/.test(s)?`Can you explain this about ${t}: ${low(body)}?`:`What should you know about ${low(body)} in ${t}?`};
 
 /* ---- finding what sits under what ---- */
 const MARK=[[/^[•●∙·⦁]\s*/,'b1'],[/^(?:[◦○▫]\s*|o\s+(?=\S))/,'b2'],[/^[▪■§❖➢►▸‣✓✔]\s*/,'b3'],[/^[-–—]\s+/,'b4'],[/^\*\s+/,'b5'],[/^(?:q(?:uestion)?\s*)?\d{1,3}\s*[.):]\s*(?!\d)/i,'n'],[/^\(?[ivx]{2,4}[.)]\s+/i,'r'],[/^\(?[a-z][.)]\s+/i,'l']];
@@ -98,11 +98,12 @@ SHEET.clear=q=>{q=clean(String(q));if(/_{3,}/.test(q))return true;const m=q.matc
 SHEET.aspect=aspect;
 SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.length*.6,out=[];let roots=tree(L);roots=regroup(roots,gaps);
  const add=(q,a,t)=>out.push({q:q.slice(0,600),a:(a||'').slice(0,1500),g:t?cap(bare(t).replace(/^the /,'')).slice(0,90):''});
- const facts=n=>n.c.flatMap(x=>[x.s+(x.a?' '+x.a:''),...facts(x)]);
+ /* lines under a line are more to ask about, never its answer. Only a line that starts with "Answer:" is one */
+ const about=(x,a,t)=>full(x)?SHEET.ask(x,t):/^(in|during|with|by|between|among|on) /i.test(x)&&wc(x)<8?SHEET.ask(a.t+' '+x,t):wc(x)>6||/[.!]$/.test(x)?`Can you explain this about the ${a.t} ${a.prep} ${t}: ${low(bare(x.replace(/[.!]+$/,'')))}?`:`What is the link between ${low(bare(x))} and the ${a.t} ${a.prep} ${t}?`;
  const prompt=(n,up)=>!!(n.a||full(n.s)||frag(n.s)||whole(n.s)||aspect(n.s,up)||aspect((n.s.match(/^([^:?]{2,60}):\s+\S/)||[,''])[1],up)||YES.test(n.s));
  const walk=(n,t,path)=>{const s=n.s,colon=s.match(/^([^:?]{2,60}):\s+(.+)$/),key=colon&&aspect(colon[1],!!t);
   /* Etiology: herpesvirus */
-  if(key&&t){const v=colon[2];if(full(v)||frag(v))add(SHEET.ask(v,t,`${t}, ${key.t}`),n.a,t);else add(SHEET.ask(colon[1],t,path),[v,...facts(n)].join('; '),t);return}
+  if(key&&t){const v=colon[2];if(full(v)||frag(v))add(SHEET.ask(v,t,`${t}, ${key.t}`),n.a,t);else add(SHEET.ask(colon[1],t,path),n.a||v,t);for(const x of n.c)add(about(x.s,key,t),x.a,t);return}
   if(colon&&!t&&!n.c.length&&titleish(colon[1])&&(full(colon[2])||frag(colon[2])||aspect(colon[2]))){add(SHEET.ask(colon[2],bare(colon[1])),n.a,colon[1]);return}
   const isQ=full(s)||frag(s),own=!isQ&&!aspect(s)&&whole(s),asp=!isQ&&(aspect(s,!!t)||own&&own.a);
   if(!n.c.length){if(isQ||asp||YES.test(s))add(SHEET.ask(s,t,path),n.a,t);
@@ -111,15 +112,13 @@ SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.
    else add(SHEET.ask(s,t,path),n.a,t);return}
   const hot=n.c.filter(x=>x.c.length||prompt(x,true)),cold=n.c.filter(x=>!hot.includes(x));
   if(isQ||asp){
-   /* lines under a question: statements are its answer, more questions are follow-ups */
+   /* lines under a question are follow-ups to it */
    const m=s.match(/^what(?:'s|’s| is| are) (?:an? )?([^?]+)\??$/i),sub=!t&&m&&!aspect(m[1],true)?bare(m[1]):'',q=SHEET.ask(s,t,path),top=t||sub||(own?own.t:'');
-   add(q,[n.a,...cold.map(x=>x.s.replace(/[.;]$/,''))].filter(Boolean).join('; '),top||(hot.length?bare(s):''));
-   for(const x of hot){if(top)walk(x,top,asp?`${top}, ${asp.t}`:'');else{const k=out.length;walk(x,'','');if(out[k]){out[k].g=bare(s);if(IT.test(x.s)||frag(x.s)||aspect(x.s))out[k].q=`${bare(s)}${/\?$/.test(s)?'':'?'} ${out[k].q}`}}}return}
+   add(q,n.a,top||(n.c.length?bare(s):''));
+   for(const x of n.c){if(!hot.includes(x)){add(top&&asp?about(x.s,asp,top):`${bare(s)}${/\?$/.test(s)?'':'?'} What about ${low(bare(x.s.replace(/[.!]+$/,'')))}?`,x.a,top||bare(s));continue}if(top)walk(x,top,asp?`${top}, ${asp.t}`:'');else{const k=out.length;walk(x,'','');if(out[k]){out[k].g=bare(s);if(IT.test(x.s)||frag(x.s)||aspect(x.s))out[k].q=`${bare(s)}${/\?$/.test(s)?'':'?'} ${out[k].q}`}}}return}
   /* a title: never a question by itself. Plain statements under it become one question with them as the answer */
   const T=LABEL.test(s)?'':bare(s),name=T&&t&&/(form|type|stage|phase)$/i.test(T)&&!says(T,t)?`the ${low(T)} of ${t}`:T,g0=out.length;
-  const said=cold.filter(x=>wc(x.s)>3||/[.!]$/.test(x.s)||/\d/.test(x.s)),tiny=cold.filter(x=>!said.includes(x));
-  for(const x of n.c)if(hot.includes(x)||tiny.includes(x)){if(tiny.includes(x)&&!T)add(SHEET.ask(x.s,''),x.a,'');else walk(x,name,'')}
-  if(said.length)T?add(`What are the key facts about ${name}?`,said.map(x=>x.s.replace(/[.;]$/,'')).join('; '),name):said.forEach(x=>add(x.s,x.a,''));
+  for(const x of n.c){if(cold.includes(x)&&!T)add(SHEET.ask(x.s,''),x.a,'');else walk(x,name,'')}
   if(!T)for(const o of out.slice(g0))o.g||=bare(s)};
  for(const n of roots)walk(n,'','');
  const shape=L.some(n=>n.c.length);return{items:out.filter(x=>x.q.length>1),shape}};

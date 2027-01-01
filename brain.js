@@ -30,7 +30,7 @@ BRAIN.index=(U,name='')=>{const df={},pg={};for(const u of U){u.k=new Set(terms(
  const topic=new Set([...terms(name.replace(/\blecture\b|\d+/gi,'')),...(U[0]?.head?terms(U[0].t):[])]);for(const[k,v]of Object.entries(al))if([...topic].some(t=>near(t,v[0])||near(t,k))){topic.add(k)}
  return{U,df,al,mid,topic,N:U.length}};
 /* vet school words for things lectures say more plainly */
-const SAME={};for(const l of ['etiology aetiology cause causes caused agent pathogen','transmission transmitted transmit spread spreads route shed contagious','signs sign symptoms symptom presentation findings','treatment treated treat therapy treatments drug','prevention prevent prevented vaccine vaccination control','diagnosis diagnosed diagnose diagnostic test','prognosis survival outcome','mortality fatal death die deaths','lesions lesion','zoonotic zoonosis humans']){const k=[...new Set(l.split(' ').map(stem))];for(const w of k)SAME[w]=k.filter(x=>x!=w)}
+const SAME={};for(const l of ['etiology aetiology cause causes caused agent pathogen','transmission transmitted transmit spread spreads route shed','signs sign symptoms symptom presentation findings','treatment treated treat therapy treatments drug','prevention prevent prevented vaccine vaccination control','diagnosis diagnosed diagnose diagnostic test','prognosis survival outcome','mortality fatal death die deaths','lesions lesion','zoonotic zoonosis humans']){const k=[...new Set(l.split(' ').map(stem))];for(const w of k)SAME[w]=k.filter(x=>x!=w)}
 const idf=(I,w)=>Math.log(1+(I.N+1)/((I.df[w]||0)+.5)),near=(a,b)=>a==b||a.length>4&&b.length>4&&(a.startsWith(b)||b.startsWith(a))&&Math.abs(a.length-b.length)<7;
 const hit=(I,w,S)=>{if(S.has(w))return 1;for(const k of S)if(near(k,w))return .9;if(SAME[w]?.some(x=>S.has(x)))return .85;const a=I.al[w];if(a&&a.every(x=>S.has(x)))return .9;return 0};
 /* best places for a question. cover = how much of what was asked really is there */
@@ -44,12 +44,35 @@ BRAIN.find=(I,q,extra='')=>{const T=[...new Set(terms(q))],X=[...new Set(terms(e
   if(/\b(how (many|much|fast|long|often)|what (percent|rate|number|temperature)|rate|percent|range)\b/.test(ql))s*=/\d/.test(t)?1.45:.75;
   if(/\bwhat (do|does)\b/.test(ql)&&terms(t).slice(0,4).some(w=>near(w,first)))s*=1.25;
   s/=1+Math.max(0,words(t).length-28)/40;return{i,u,s,cover}}).filter(Boolean).sort((a,b)=>b.s-a.s)};
+const says=(a,t)=>a.toLowerCase().includes(t.toLowerCase()),OF=/^(.+?) (?:of|for) (.+)$/i,part=t=>{if(SHEET.aspect(t))return{k:t};let m=t.match(OF);if(m&&SHEET.aspect(m[1],true))return{k:m[1],t:m[2]};
+  /* "Coccidiosis: clinical signs" and "Rabies transmission" */
+  if((m=t.match(/^(.{3,50}?)(?::| [–—-]) (.+)$/))&&words(m[2]).length<5&&SHEET.aspect(m[2]))return{k:m[2],t:m[1]};
+  if((m=t.match(/^(.{3,50}?) ((?:clinical |gross )?(?:signs|lesions|symptoms)|treatment|diagnosis|transmission|etiology|prevention|pathogenesis|prognosis|epidemiology)$/i)))return{k:m[2],t:m[1]};return null},
+  /* slides often have small headings that aren't marked as such */
+  isHead=(I,i)=>{const u=I.U[i],x=I.U[i+1];return u.head||!u.b&&words(u.t).length<8&&x&&x.pi==u.pi&&!x.head&&!!part(end(u.t))&&!(words(x.t).length<8&&part(end(x.t)))},
+  below=(I,i)=>{const o=[];for(let k=i+1;k<I.U.length&&o.length<9;k++){if(I.U[k].pi!=I.U[i].pi||isHead(I,k))break;o.push(I.U[k])}return o};
 const under=(I,i)=>{const o=[],h=I.U[i];for(let k=i+1;k<I.U.length&&o.length<6;k++){const u=I.U[k];if(u.head||u.pi!=h.pi)break;o.push(u)}return o};
-/* an answer in the lecture's own words, or null when the lecture doesn't cover it */
-BRAIN.answer=(I,q)=>{q=q.replace(/\b(the|are) \d{1,2} (?=[a-z])/i,'$1 ');const F=BRAIN.find(I,q).filter(x=>x.cover>=.52);for(const x of F.slice(0,6)){const u=x.u;let l;
-  if(u.head||/:$/.test(u.t)||terms(u.t).every(w=>terms(q).includes(w))){/* a heading: the answer is what's listed under it */l=under(I,x.i);if(!l.length)continue}
+/* "in what birds" asks for a sort of thing. The lecture may name it without using the word */
+const WHO=new Set(terms('bird birds animal animals species breed breeds age ages group groups sex season region country host hosts tissue organ seen found best commonly mostly'));
+/* a real answer says something the question didn't. "Clinical" or "Signs" alone is a heading, not an answer */
+const EMPTY=new Set(terms('clinical common general important various several different other type overview introduction example see note slide figure include known called main poor disease diseases condition sign signs symptom symptoms lesion lesions finding findings cause causes etiology diagnosis treatment summary result thing info information detail details'));
+BRAIN.real=(a,q)=>{const Q=terms(q),A=terms(String(a||''));return A.some(w=>!EMPTY.has(w)&&!Q.some(x=>near(x,w)))||/\d/.test(a||'')&&!/\d/.test(q)||/\b(no|none|not|never|yes)\b/i.test(a||'')&&!/\b(no|none|not|never)\b/i.test(q)&&words(a).length>0};
+/* everything the lecture states outright, as questions with answers. Made once for each lecture */
+const facts=(I,name)=>{if(I.facts)return I.facts;const t=BRAIN.taste;BRAIN.taste=()=>0;try{return I.facts=BRAIN.cards(I,999,[],name).filter(x=>!x.rev)}finally{BRAIN.taste=t}};
+/* an answer in the lecture's own words, or null when the lecture doesn't cover it. Blank is better than wrong:
+   the thing asked about and the kind of fact asked for both have to be there */
+BRAIN.answer=(I,q,name='')=>{q=q.replace(/\b(the|are) \d{1,2} (?=[a-z])/i,'$1 ');const sh=typeof SHEET!='undefined',key=t=>{const l=[...new Set(terms(t))].filter(w=>!PLAIN.test(w)),m=l.filter(w=>!WHO.has(w));return m.length?m:l},T=key(q),same=(a,b)=>near(a,b)||!!SAME[a]?.includes(b);
+ if(T.length&&sh){const m=facts(I,name).map(x=>{const f=key(x.q);return{x,s:Math.min(T.filter(w=>f.some(y=>same(w,y))).length/T.length,f.filter(w=>T.some(y=>same(w,y))).length/(f.length||1))}}).sort((a,b)=>b.s-a.s)[0];if(m&&m.s>=.75&&BRAIN.real(m.x.a,q))return{a:m.x.a,p:m.x.p,s:m.x.s,e:m.x.e||m.x.s}}
+ const kind=T.filter(w=>SAME[w]),top=T.filter(w=>!SAME[w]),F=BRAIN.find(I,q).filter(x=>x.cover>=.6);
+ for(const x of F.slice(0,8)){const u=x.u,by=new Set([...u.k,...u.hk]),wide=new Set([...by,...terms(I.U.find(y=>y.pi==u.pi)?.t||''),...I.topic]);
+  if(kind.length&&!kind.some(w=>hit(I,w,by)))continue;if(top.length&&top.filter(w=>hit(I,w,wide)).length<top.length*.6)continue;let l;
+  if(u.head||/:$/.test(u.t)||sh&&isHead(I,x.i)||words(u.t).length<9&&!/\b(no|not|none|never)\b/i.test(u.t)&&terms(u.t).every(w=>terms(q).includes(w))){/* a heading: the answer is what's listed under it */l=sh?below(I,x.i):under(I,x.i);let n=0;l=l.filter((y,i)=>(n+=words(y.t).length)<60||!i);if(!l.length)continue}
   else{l=[u];const n=I.U[x.i+1];if(n&&!n.head&&n.pi==u.pi&&/^(this|it|they|these|that)\b/i.test(n.t)&&words(u.t).length+words(n.t).length<50)l.push(n)}
-  const a=l.map(y=>y.t).join(l.length>1&&l.every(y=>words(y.t).length<14&&!/[.!?]$/.test(y.t))?'; ':' ').slice(0,600);if(a.toLowerCase().replace(/\W/g,'')==q.toLowerCase().replace(/\W/g,''))continue;return{a,p:u.p,s:l[0].t,low:x.cover<.66}}return null};
+  const a=l.map(y=>y.t).join(l.length>1&&l.every(y=>words(y.t).length<14&&!/[.!?]$/.test(y.t))?'; ':' ').slice(0,600);if(!BRAIN.real(a,q))continue;return{a,p:u.p,s:l[0].t,e:l.map(y=>y.t).join(' '),low:x.cover<.72}}return null};
+/* words worth searching for, without the "what is the" */
+BRAIN.search=q=>words(q.replace(/\b(the|are) \d{1,2} (?=[a-z])/i,'$1 ')).filter(w=>!STOP.has(w.toLowerCase())&&!/^(know|link|relate|explain)$/i.test(w)).join(' ');
+/* an encyclopedia page as if it were a lecture: each section is a page with its heading on top */
+BRAIN.page=(title,text)=>{const o=[];let h='';for(const part of String(text).split(/^(=+ .+? =+)\s*$/m)){const m=part.match(/^=+ (.+?) =+$/);if(m){h=m[1];continue}if(!part.trim()||/^(references|see also|external links|further reading|notes|sources|citations|bibliography|gallery)$/i.test(h))continue;o.push((h&&SHEET.aspect(h)?h+' of '+title:title)+'\n'+part.trim().slice(0,6000))}return BRAIN.index(BRAIN.units(o,''),title)};
 /* where a question lives, with the lines around it */
 BRAIN.passage=(I,q,a)=>{const x=BRAIN.find(I,q,a).find(x=>!x.u.head&&x.cover>=.45);if(!x)return null;const o=[x.u];const b=I.U[x.i-1],n=I.U[x.i+1];if(b&&!b.head&&b.pi==x.u.pi)o.unshift(b);if(n&&!n.head&&n.pi==x.u.pi)o.push(n);return{p:x.u.p,h:x.u.h,t:o.map(y=>y.t+(/[.!?:;]$/.test(y.t)?'':'.')).join(' ')}};
 
@@ -79,11 +102,17 @@ BRAIN.write=(I,n,skip=[])=>{MID=I.mid;const K=keys(I),out=[],have=new Set(skip.m
    if((m=t.match(/(?<![\p{L}\d.:/-])\d[\d,.]*\d?(?![:/]\d)(?:\s?(?:to|-|–)\s?\d[\d,.]*\d?)?(?:\s?(?:%|percent|million|billion|thousand|°[CF]?|mmHg|mg|kg|mL|ml|cm|mm|bpm|L|g)(?!\p{L}))?/u))&&!/^(19|20)\d\d$/.test(m[0])&&!/(virus|type|stage|grade|group|phase|class|slide|figure|covid)[ -]$/i.test(t.slice(0,m.index)))add('num',2.6,'Fill in the blank: '+t.replace(m[0],'_____')+'.',m[0].trim(),'num');
    const c=words(t).filter((w,i)=>K[w.toLowerCase()]&&t.split(w).length==2).sort((a,b)=>K[b.toLowerCase()].n-K[a.toLowerCase()].n)[0];
    if(c)add('gap',2,'Fill in the blank: '+t.replace(c,'_____')+'.',c,'gap')}}
+ for(let i=out.length;i--;){const t=BRAIN.taste(out[i].q);if(t<=-9)out.splice(i,1);else out[i].v+=t}
  const seen=new Set,used=new Set,per={},res=[];out.sort((a,b)=>b.v-a.v);
  for(let round=1;round<9&&res.length<n;round++)for(const x of out){if(res.length>=n)break;const sig=terms(x.q).sort().join();if(used.has(x)||seen.has(x.s)||have.has(sig)||(per[x.pi]||0)>=round||x.kind=='gap'&&res.filter(y=>y.kind=='gap').length>=Math.max(2,Math.ceil(n*.5*(1+round/8))))continue;used.add(x);seen.add(x.s);have.add(sig);per[x.pi]=(per[x.pi]||0)+1;res.push(x)}
  const pool=g=>out.filter(y=>y.g==g).map(y=>y.a),kw=Object.values(K).map(k=>cap(k.w));
  for(const x of res){const w=x.kind=='num'?numbers(x.a):like(x.a,x.kind=='gap'?kw:[...pool(x.g),...(pool(x.g).length<4?pool(x.g=='do'?'def':'do'):[])]);if(w.length==3)x.w=w}
  return res};
+/* the style of a question, so her ratings of one teach something about the next */
+const STYLES=[['fill',/_{3}/,'fill in the blank'],['name',/^which disease or condition/i,'name the disease'],['list',/does the lecture (list|say)/i,'list everything'],['signs',/\b(signs?|symptoms?|lesions?|findings?)\b/i,'signs and lesions'],['cause',/\bcaus|etiolog/i,'causes'],['treat',/\btreat|\bdrugs?\b|\bdos(e|age)/i,'treatment'],['diag',/diagnos|\btests?\b/i,'diagnosis'],['prev',/prevent|control|vaccin/i,'prevention'],['spread',/transmi|spread/i,'how it spreads'],['yes',/^(is|are|do|does|can|has|have)\b/i,'yes or no'],['does',/^what do(es)? .+ do\?/i,'what something does'],['def',/^what (is|are|does)\b/i,'definitions']];
+BRAIN.style=q=>STYLES.find(x=>x[1].test(q))?.[0]||'other';BRAIN.styleName=k=>STYLES.find(x=>x[0]==k)?.[2]||'other questions';
+/* set by the hub: above 0 for styles she rates well, below 0 for ones she doesn't, -9 to leave a question out */
+BRAIN.taste=()=>0;
 /* what she asked to focus on, such as "clinical signs" or "treatment of Newcastle disease", as a test for a question.
    Words for a kind of fact (signs, treatment) and words for a topic (Newcastle) both have to fit */
 const PLAIN=/^(focus|diseas|clinical|question|ask|about|disorder|syndrom|condition|lectur|only|thing|stuff|pleas|want|animal|know|learn|stud|study|test|exam|mostly|mainly|more|hard|harder)$/;
@@ -93,19 +122,13 @@ BRAIN.about=focus=>{const T=[...new Set(terms(String(focus||'')))].filter(w=>!PL
    "Treatment" is asked about the title it belongs to. Needs SHEET (outline.js) for the wording */
 BRAIN.cards=(I,n,skip=[],name='',focus='')=>{MID=I.mid;const want=BRAIN.about(focus),tops=new Set;const out=[],sigs=s=>terms(s).sort().join(),have=new Set(skip.map(sigs));
  const nm=name.replace(/^(?:lecture|week|unit|chapter|module|exam|part|day)\b[\s\d:.#–—-]*/i,'').replace(/\.\w{2,4}$/,'').trim(),base=words(nm).length&&words(nm).length<6&&!/\d{2}|review|notes/i.test(nm)?nm:'';
- const says=(a,t)=>a.toLowerCase().includes(t.toLowerCase()),OF=/^(.+?) (?:of|for) (.+)$/i,part=t=>{if(SHEET.aspect(t))return{k:t};let m=t.match(OF);if(m&&SHEET.aspect(m[1],true))return{k:m[1],t:m[2]};
-  /* "Coccidiosis: clinical signs" and "Rabies transmission" */
-  if((m=t.match(/^(.{3,50}?)(?::| [–—-]) (.+)$/))&&words(m[2]).length<5&&SHEET.aspect(m[2]))return{k:m[2],t:m[1]};
-  if((m=t.match(/^(.{3,50}?) ((?:clinical |gross )?(?:signs|lesions|symptoms)|treatment|diagnosis|transmission|etiology|prevention|pathogenesis|prognosis|epidemiology)$/i)))return{k:m[2],t:m[1]};return null},
-  /* slides often have small headings that aren't marked as such */
-  sub0=i=>{const u=I.U[i],x=I.U[i+1];return u.head||!u.b&&words(u.t).length<8&&x&&x.pi==u.pi&&!x.head&&!!part(end(u.t))&&!(words(x.t).length<8&&part(end(x.t)))},
-  kids=i=>{const o=[];for(let k=i+1;k<I.U.length&&o.length<9;k++){if(I.U[k].pi!=I.U[i].pi||sub0(k))break;o.push(I.U[k])}return o};
+ const sub0=i=>isHead(I,i),kids=i=>below(I,i);
  let top=base,it='',ip=-9;I.U.forEach((u,i)=>{let t=end(u.t);/* "It spreads by…" straight after a sentence about the title means the title */
   if(u.pi!=ip)it='',ip=u.pi;if(!u.head){if(it&&/^(it|they) /i.test(t))t=t.replace(/^\w+/,it);else it=top&&t.toLowerCase().startsWith(top.toLowerCase()+' ')?top:''}
-  const N=words(t).length,add=(v,q,a,g,tag='')=>{a=end(a.trim());const A=words(a).length;if(!A||A>60||!SHEET.clear(q)||terms(a).every(w=>terms(q).includes(w)))return;out.push({v:v+Math.random()*.3,q:cap(q),a:cap(a),g:cap(g||top||''),p:u.p,pi:u.pi,i,s:u.t,tag});/* the other way round is harder: the signs are given, and she names the disease */
+  const N=words(t).length,add=(v,q,a,g,tag='',e='')=>{a=end(a.trim());const A=words(a).length;if(!A||A>60||!SHEET.clear(q)||!BRAIN.real(a,q))return;out.push({v:v+Math.random()*.3,q:cap(q),a:cap(a),g:cap(g||top||''),p:u.p,pi:u.pi,i,s:u.t,tag,e});/* the other way round is harder: the signs are given, and she names the disease */
    const G=g||top;if(G&&/\b(signs|symptoms|lesions|findings) of\b/i.test(q)&&A>1&&!says(a,G)){tops.add(G.toLowerCase());const what=q.match(/((?:clinical |gross |necropsy |microscopic )?(?:signs|symptoms|lesions|findings))/i)[1].toLowerCase();out.push({v:v-.1+Math.random()*.3,q:`Which disease or condition has these ${what}: ${a.split(/;\s+/).map(x=>lowThe(x)).join(', ')}?`,a:cap(G),g:'Name the disease',p:u.p,pi:u.pi,i:i+.5,s:u.t,tag,rev:1})}};
   if(sub0(i)){const h=part(t),l=kids(i);if(!h){if(N<8&&!/^(overview|introduction|summary|review|background|conclusion|outline)/i.test(t))top=t;return}if(h.t)top=h.t.replace(/^the /i,'');
-   if(top&&l.length){const full=l.slice(0,5).map(x=>end(x.t)),sh=l.filter(x=>words(x.t).length<14&&!/^[^:]{3,30}:\s/.test(x.t));if(sh.length==l.length)add(4,SHEET.ask(h.k,h.t||top),l.map(x=>end(x.t)).join('; '));else if(!l.some(x=>/^[^:]{3,30}:\s/.test(x.t))&&words(full.join(' ')).length<56)add(3.7,SHEET.ask(h.k,h.t||top),full.join('; '))}return}
+   if(top&&l.length){const full=l.slice(0,5).map(x=>end(x.t)),sh=l.filter(x=>words(x.t).length<14&&!/^[^:]{3,30}:\s/.test(x.t));if(sh.length==l.length)add(4,SHEET.ask(h.k,h.t||top),l.map(x=>end(x.t)).join('; '),'','',l.map(x=>x.t).join('; '));else if(!l.some(x=>/^[^:]{3,30}:\s/.test(x.t))&&words(full.join(' ')).length<56)add(3.7,SHEET.ask(h.k,h.t||top),full.join('; '),'','',full.join('; '))}return}
   let m;if(/\?$/.test(t))return;
   /* Treatment: amprolium */
   if((m=t.match(/^([^:]{2,45})(?::| [–—-]) (.{2,})$/))){const h=part(m[1]);if(h){const g=h.t||top;if(g)add(4,SHEET.ask(h.k,g),m[2],g);return}if(good(m[1])&&m[2].length>11){add(2.6,`What ${/[^s]s$/.test(m[1])?'are':'is'} ${lowThe(m[1])}?`,m[2],u.h||top)}return}
@@ -113,7 +136,7 @@ BRAIN.cards=(I,n,skip=[],name='',focus='')=>{MID=I.mid;const want=BRAIN.about(fo
   if(N>3&&N<40&&(m=t.match(/^(.{3,70}?) (?:may |can |usually |often )?(?:includes?|are|is|consists? of|involves?) (.{4,})$/i))&&!/^(caused|found|seen)\b/i.test(m[2])){const h=part(m[1].replace(/^(?:the|common|typical) /i,''));if(h&&(h.t||top))return add(3.9,SHEET.ask(h.k,h.t||top),m[2],h.t||top)}
   if(N>5&&(m=t.match(/^(?:(?:infected|affected|sick|young|adult|older) )?[a-z]+ with (.{3,50}?) (?:may |can |often |usually |commonly )?(?:show|have|develop|present with|display|get) (.{4,})$/i)))return add(3.9,`What are the clinical signs of ${m[1]}?`,m[2],m[1]);
   if(N<4||N>34||PRO.test(t))return;const B='((?:most |more )?(?:often|usually|commonly|mainly|mostly|typically|primarily)(?: (?:often|commonly))? )?',S=(re,v,f)=>{if(!m&&(m=t.match(re))){if(!good(m[1])){m=null;return}f(m[1],m)}};
-  const sub=x=>{const k=x.toLowerCase();if(k.includes((top||'\0').toLowerCase()))return top;return u.h||top};
+  const sub=x=>{const k=x.toLowerCase();if(k.includes((top||'\0').toLowerCase()))return top;if(/(disease|syndrome|virus|fever|itis|osis|iasis|emia|pox|influenza|rabies|distemper)$/i.test(x)&&words(x).length<5)return x.replace(/^(the|an?) /i,'');return u.h||top};
   const say=x=>/^[A-Z][\w-]*['’]s |^[A-Z]\w+ (disease|syndrome)\b/.test(x)?x:lowThe(x),W=(v,q,a,x,tag)=>add(v,q,a,sub(x),tag);m=null;
   S(new RegExp(`^(.+?) (?:is|are) ${B}caused by (.+)$`,'i'),3.8,(x,m)=>W(3.8,`What causes ${say(x)}?`,m[3],x));
   S(/^(.+?) (?:causes?) (.{6,})$/i,3.5,(x,m)=>W(3.5,`What ${/[^s]s$/.test(x)?'do':'does'} ${say(x)} cause?`,m[2],x,'signs'));
@@ -129,6 +152,7 @@ BRAIN.cards=(I,n,skip=[],name='',focus='')=>{MID=I.mid;const want=BRAIN.about(fo
  /* the clearest first and spread over the pages, then back in lecture order */
  const wrong=x=>{const l=out.filter(y=>y!=x&&!!y.rev==!!x.rev&&y.q.split(' ').slice(0,3).join()==x.q.split(' ').slice(0,3).join()).map(y=>y.a),w=like(x.a,l);return w.length==3?w:null};
  const ok=x=>(!x.rev||tops.size>1)&&(!want||want(x.q+' '+x.tag,x.g+' '+x.s));
+ for(let i=out.length;i--;){const t=BRAIN.taste(out[i].q,!!want);if(t<=-9)out.splice(i,1);else out[i].v+=t}
  const res=[],per={},seen=new Set;out.sort((a,b)=>b.v-a.v);for(let r=2;r<14&&res.length<n;r+=2)for(const x of out){if(res.length>=n)break;const k=sigs(x.q);if(!ok(x)||have.has(k)||seen.has(x.i)||(per[x.pi]||0)>=r)continue;have.add(k);seen.add(x.i);per[x.pi]=(per[x.pi]||0)+1;res.push(x)}
  for(const x of res){const w=wrong(x);if(w)x.w=w}
  return res.sort((a,b)=>!!a.rev-!!b.rev||a.i-b.i)};
