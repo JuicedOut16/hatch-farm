@@ -1,0 +1,128 @@
+/* Reads a pasted study sheet. Sheets are often a title with short lines underneath, such as
+     Marek's disease  >  Etiology  >  Found often in what birds
+   so every line is asked about the title it sits under: "What is the etiology of Marek's disease?"
+   SHEET.read(text) gives [{g: title it belongs to, q, a}], and SHEET.fromHtml keeps the bullets when text is pasted from another app. */
+const SHEET={};
+{
+const ONE='etiology|aetiology|cause|causative agent|agent|pathogen|pathogenesis|pathophysiology|physiology|pathology|histology|histopathology|transmission|route of transmission|mode of transmission|route of infection|route of entry|incubation|incubation period|mechanism|mechanism of action|action|function|purpose|role|location|site|structure|anatomy|definition|meaning|epidemiology|prevalence|incidence|distribution|mortality|mortality rate|morbidity|morbidity rate|life cycle|onset|age of onset|signalment|presentation|appearance|morphology|origin|insertion|innervation|nerve supply|blood supply|dose|dosage|half-life|classification|taxonomy|family|genus|genome|host|intermediate host|definitive host|vector|reservoir|significance|importance|economic impact|zoonotic potential|duration|course|normal range|normal value|heart rate|respiratory rate|temperature|gestation|gestation length|lifespan|scientific name|common name|other name|hallmark|hallmark sign|hallmark lesion|pathognomonic sign|pathognomonic lesion',
+ ONEF='treatment|prognosis|diagnosis|management|control|prevention|vaccine|vaccination|vaccination schedule|vaccine schedule|therapy|drug of choice|treatment of choice|test of choice|gold standard|gold standard test|antidote|withdrawal time|withdrawal period',
+ MANY='causes|signs|clinical signs|symptoms|findings|clinical findings|necropsy findings|lesions|gross lesions|microscopic lesions|types|forms|stages|phases|steps|functions|roles|risk factors|predisposing factors|complications|hosts|vectors|species affected|breeds affected|birds affected|animals affected|ages affected|age groups affected|affected species|species|side effects|adverse effects|effects|uses|characteristics|features|components|parts|layers|branches|properties|examples|sequelae|consequences|strains|serotypes|signs and symptoms|mechanisms|organs affected|tissues affected|methods of transmission|routes of transmission',
+ MANYF='treatments|differentials|differential diagnoses|differential diagnosis|tests|diagnostic tests|diagnostics|lab tests|contraindications|indications|control measures|preventive measures|vaccines|drugs|treatment options';
+const KIND=new Map;for(const[l,many,prep]of[[ONE,0,'of'],[ONEF,0,'for'],[MANY,1,'of'],[MANYF,1,'for']])for(const w of l.split('|'))KIND.set(w,[many,/^(diagnosis|prevention|control|management)$/.test(w)?'of':prep]);
+const SHORT={dx:'diagnosis',tx:'treatment',rx:'treatment',ddx:'differentials','dd':'differentials',sx:'signs','s/s':'signs and symptoms','s&s':'signs and symptoms',cs:'clinical signs','c/s':'clinical signs',px:'prognosis',ppx:'prevention',moa:'mechanism of action',mot:'mode of transmission',epi:'epidemiology',patho:'pathogenesis'};
+const MODS='clinical|gross|common|main|primary|secondary|major|minor|early|late|acute|chronic|peracute|subacute|general|typical|usual|normal|abnormal|physical|microscopic|histologic|necropsy|postmortem|post-mortem|most common|first|key|possible|best|recommended|definitive|presumptive|supportive|medical|surgical';
+const WH=/\b(what|which|who|whom|whose|where|when|why|how)\b/i,ASK=/^(what|which|who|whom|whose|where|when|why|how|is|are|was|were|do|does|did|can|could|will|would|should|has|have)\b/i,CMD=/^(describe|explain|list|name|define|compare|contrast|differentiate|identify|discuss|give|state|draw|label|outline|summarize|calculate|classify|tell|show|know|understand|be able to)\b/i;
+const ADJ='zoonotic|contagious|infectious|reportable|notifiable|treatable|curable|fatal|hereditary|genetic|congenital|acute|chronic|painful|endemic|exotic|benign|malignant|progressive|reversible|preventable|resistant|susceptible|immunosuppressive|common|rare|seasonal|enveloped|airborne|host-specific|prevalent|important|dangerous|vertical|horizontal|aerobic|anaerobic|motile',
+ PART='found|seen|known|caused|spread|made|born|transmitted|located|affected|associated|characterized|diagnosed|treated|prevented|controlled|produced|released|secreted|stored|derived|carried|shed|acquired|inherited|passed|confused|linked|related|due|responsible|named|called|used|given|divided|composed|lined|supplied|innervated|activated|inhibited|formed|attached|contracted|confirmed|identified|isolated|detected|classified|considered|recognized|reported|similar|different|mostly|mainly|most|more|least|less|often|usually|commonly|frequently|typically|sometimes|rarely|never|always|primarily|especially',
+ STARTP=new RegExp(`^(${PART}|${ADJ})\\b`,'i'),YES=new RegExp(`^(?:highly |very )?(${ADJ})\\??$`,'i');
+const LABEL=/^(lectures?|weeks?|chapters?|units?|modules?|days?|parts?|sections?|questions?|notes?|(learning )?objectives|study (guide|sheet)|active (learning|recall)|review|exam|quiz|test|midterm|final|topics?|other|misc|extra)\b[\s\d:.#-]*$/i;
+const low=s=>/^[A-Z][a-z]/.test(s)?s[0].toLowerCase()+s.slice(1):s,cap=s=>s?s[0].toUpperCase()+s.slice(1):s,clean=s=>s.replace(/\s+/g,' ').trim(),bare=s=>clean(s).replace(/[\s:;,–—-]+$/,''),qm=s=>cap(s.replace(/[\s.:;,?]+$/,''))+'?',wc=s=>s.split(' ').length;
+/* does a title take "are"? Many disease names end in s and still take "is" */
+const plural=t=>{const w=(t.split(/ (?:of|in|with|and the) /)[0].match(/[a-z'’-]+$/i)||[''])[0];return/ and | & /.test(t)&&!/disease|syndrome/i.test(t)||/[^sui'’]s$/i.test(w)&&!/^(rabies|diabetes|herpes|mumps|measles|scabies|caries|ascites|physics|genetics|.*(osis|itis|asis|ides|ics|pes|ncreas|ceps))$/i.test(w)};
+/* "etiology", "clinical signs", "signs and treatment in chickens": the sort of line that only makes sense about a title */
+const aspect=(s,loose)=>{s=bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,'');const k0=s.toLowerCase().replace(/\.$/,'');if(SHORT[k0])s=SHORT[k0];if(!s)return null;const m=s.match(/^(.+?)( (?:in|during|with|by|between|among|on) .+)?$/i);
+ for(const[h,tail]of[[s,''],[m[1],m[2]||'']]){const one=x=>{x=x.toLowerCase().trim();x=SHORT[x]||x;if(KIND.has(x))return[x,...KIND.get(x)];const r=x.match(new RegExp(`^(${MODS}) (.+)$`));if(r&&one(r[2]))return[x,...one(r[2]).slice(1)];if(loose&&!WH.test(x))for(let i=x.indexOf(' ');i>0&&wc(x.slice(0,i))<4;i=x.indexOf(' ',i+1)){const e=KIND.get(x.slice(i+1));if(e&&!/^(of|the|in|for|and|a|no|is|are|has)\b| (of|the|in|for|and|is|are|has)$/.test(x.slice(0,i)))return[x,...e]}return null};
+  const a=one(h);if(a)return{t:/^[A-Z]{2,}|\d/.test(h)?h:a[0].length==h.length?low(h):a[0],many:a[1],prep:a[2],tail};
+  const l=h.split(/\s*(?:,|\/|&|\band\b)\s*/i).filter(Boolean);if(l.length>1&&l.length<6){const b=l.map(one);if(b.every(Boolean))return{t:b.slice(0,-1).map(x=>x[0]).join(', ')+' and '+b.at(-1)[0],many:1,prep:b.at(-1)[2],tail}}}
+ return null};
+const GENERIC=/^(disease|syndrome|virus|disorder|infection|condition|system|cells?|the|and|of|in|with|type|acute|chronic|avian|canine|feline|bovine|equine|porcine)$/i;
+const toks=t=>t.toLowerCase().replace(/['’]s\b/g,'').match(/[a-z0-9]+/g)||[];
+/* is the title already in the question? */
+const says=(q,t)=>{const Q=toks(q),T=toks(t),k=T.filter(w=>w.length>2&&!GENERIC.test(w)),use=k.length?k:T,ini=(t.match(/\b[a-z]/gi)||[]).join('').toLowerCase();return ini.length>2&&Q.includes(ini)||use.filter(w=>Q.some(x=>x==w||x.length>3&&w.length>3&&(x.startsWith(w.slice(0,-1))||w.startsWith(x.slice(0,-1))))).length>=Math.ceil(use.length/2)};
+/* a line that asks something without saying about what */
+const frag=s=>WH.test(s)&&!ASK.test(s)&&!CMD.test(s)&&wc(s)<16;
+const full=s=>/\?\s*$/.test(s)||ASK.test(s)||CMD.test(s);
+const titleish=s=>!full(s)&&!frag(s)&&!aspect(s)&&wc(s)<8&&!/[.!]$/.test(s)&&!YES.test(s)&&!new RegExp(`^(${PART})\\b`,'i').test(s);
+const IT=/\b(it|this disease|the disease|this condition|the condition|this virus|this drug|this disorder|they|them)\b(?! take)/i;
+
+/* one line asked about its title */
+SHEET.ask=(s,t,path='')=>{s=clean(s).replace(/^(and|also|then) /i,'');const head=path||t,pre=()=>qm(`${head}: ${CMD.test(s)||ASK.test(s)||aspect(s)||frag(s)||/^(any|other|only|if|common|most) /i.test(s)?low(s):s}`).replace(/^(.*)$/,x=>CMD.test(s)?x.slice(0,-1):x);
+ if(!t)return aspect(s)?(a=>`What ${a.many?'are':'is'} the ${a.t}${a.tail}?`)(aspect(s)):frag(s)||ASK.test(s)?qm(s):s;
+ const be=plural(t)?'are':'is',body=s.replace(/[\s?.]+$/,'');
+ /* what is the etiology, with nothing after it */
+ const part=body.match(/^what(?:'s|’s| is| are) (?:the |its |their )?(.+)$/i),a=aspect(part?part[1]:s,true);
+ if(a&&!says(a.t,t)&&!path)return a.t=='transmission'?`How ${be} ${t} transmitted${a.tail}?`:`What ${a.many?'are':'is'} the ${a.t} ${a.prep} ${t}${a.tail}?`;
+ if(YES.test(body))return`${cap(be)} ${t} ${low(body)}?`;
+ if(says(s,t))return full(s)||frag(s)?(CMD.test(s)?s:qm(s)):pre();
+ if(path)return pre();
+ if(ASK.test(s)){let m;
+  if(m=body.match(/^(where|when|how|why) (?:is |are )?((?:often |usually |mostly |commonly )?(?:found|seen|spread|transmitted|caused|diagnosed|treated|prevented|controlled|acquired|located|made|produced|released|formed))\b(.*)$/i))return`${cap(m[1].toLowerCase())} ${be} ${t} ${low(m[2])}${m[3]}?`;
+  if(m=body.match(/^(is|are|was) (?!it\b|they\b|there\b|the\b|a\b|an\b|this\b|these\b)(.+)$/i))if(new RegExp(`^(highly |very )?(${PART}|${ADJ})\\b`,'i').test(m[2]))return WH.test(m[2])?`${cap(t)} ${be} ${m[2]}?`:`${cap(be)} ${t} ${m[2]}?`;
+  if(IT.test(body)&&!/\b(its|their)\b/i.test(body)){const x=body.replace(IT,t);return qm(plural(t)?x:x)}
+  if(/^(what|who|which( \w+){1,2}|what( \w+){1,2}) (causes?|caused|carr(y|ies)|transmits?|spreads?|treats?|prevents?|produces?|secretes?|releases?|innervates?|supplies|stimulates?|inhibits?|activates?)$/i.test(body)||/^(how|when|why|where) (do|would|can|should|could) (you|we|i|vets) \w+$/i.test(body))return`${cap(body)} ${t}?`;
+  if(m=body.match(/\b(affected|infected|at risk|susceptible|resistant|immune)$/i))return`${cap(body)} ${{affected:'by',infected:'by','at risk':'for'}[m[1].toLowerCase()]||'to'} ${t}?`;
+  return pre()}
+ if(CMD.test(s)){if(wc(body)==1)return`${cap(body)} ${t}.`;return pre()}
+ if(frag(s)){let m;
+  if(m=body.match(/^(.*?)\s+(how|when|where|why)$/i))if(new RegExp(`^(${PART})\\b`,'i').test(m[1]))return`${cap(m[2].toLowerCase())} ${be} ${t} ${low(m[1])}?`;
+  if(STARTP.test(s))return`${cap(t)} ${be} ${low(body)}?`;
+  if(/^(can|has|have|will|does not|cannot)\b/i.test(s)||/^[a-z]+(?:s|es)\b/i.test(s)&&/^\w+ (?:(?:in|on|to|from|by|into|through) )?(what|which|who|how|where|when)\b/i.test(s)&&!/^(signs|lesions|birds|animals|species|cells|virus)\b/i.test(s))return`${cap(t)} ${low(body)}?`;
+  if(/^(in|on|from|by|through|at|during) /i.test(s))return`${cap(t)} ${be} found ${low(body)}?`.replace(/found (by|through|from|during) /,(x,p)=>p+' ');
+  return pre()}
+ if(/\?\s*$/.test(s))return pre();
+ if(/^(.+) (?:vs\.?|versus) (.+)$/i.test(body))return`How do ${low(body.replace(/ (vs\.?|versus) /i,' and '))} compare in ${t}?`;
+ return`What should you know about ${low(body)} in ${t}?`};
+
+/* ---- finding what sits under what ---- */
+const MARK=[[/^[•●∙·⦁]\s*/,'b1'],[/^(?:[◦○▫]\s*|o\s+(?=\S))/,'b2'],[/^[▪■§❖➢►▸‣✓✔]\s*/,'b3'],[/^[-–—]\s+/,'b4'],[/^\*\s+/,'b5'],[/^(?:q(?:uestion)?\s*)?\d{1,3}\s*[.):]\s*(?!\d)/i,'n'],[/^\(?[ivx]{2,4}[.)]\s+/i,'r'],[/^\(?[a-z][.)]\s+/i,'l']];
+const parse=t=>{const L=[];let gap=false;
+ for(const raw of String(t).replace(/\u00a0/g,' ').split(/\r?\n/)){if(!raw.trim()){gap=true;continue}const w=raw.match(/^[\t ]*/)[0].replace(/\t/g,'    ').length;let s=raw.trim(),k='';for(const[r,n]of MARK)if(r.test(s)&&s.replace(r,'')){s=s.replace(r,'');k=n;break}
+  if(k=='l'&&/^\(?i[.)]/i.test(raw.trim())&&!L.some(x=>x.k=='l'&&Math.abs(x.w-w)<2))k='r';
+  s=clean(s.replace(/^q:\s*/i,'').replace(/^#+\s*/,'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/^\[[ x]?\]\s*/i,''));const p=L.at(-1);
+  /* typed answers, and long lines that wrapped */
+  const an=s.match(/^(?:a|ans|answer)\s*[:=]\s*(.+)$/i);if(an&&p){p.a=(p.a?p.a+' ':'')+an[1];gap=false;continue}
+  if(p&&!k&&!gap&&p.k&&w>=p.w&&(/^[a-z(,]/.test(s)||p.k=='n'&&full(p.s)&&!/[?.]$/.test(p.s))&&!/[?.:]$/.test(p.s)){p.s+=' '+s;continue}
+  if(s.length>1)L.push({s,k,w,gap,c:[]});gap=false}
+ return L};
+const tree=L=>{const root={c:[]},st=[];for(const n of L){while(st.length){const t=st.at(-1);if(t.w>n.w+1){st.pop();continue}if(Math.abs(t.w-n.w)<2){if(t.k==n.k||!n.k||st.slice(0,-1).some(x=>Math.abs(x.w-n.w)<2&&x.k==n.k)){st.pop();continue}}break}
+  (st.at(-1)||root).c.push(n);st.push(n)}return root.c};
+/* lines pasted with no indents: a short title, then the lines that belong to it */
+const regroup=(l,gaps)=>{const o=[];let cur=null;l.forEach((n,i)=>{const x=l[i+1];if(n.c.length){cur=null;o.push(n);return}
+  if(titleish(n.s)&&x&&!x.c.length&&!titleish(x.s)&&!(gaps&&x.gap)){cur=n;o.push(n);return}
+  if(titleish(n.s)&&x&&x.c.length){cur=null;o.push(n);return}
+  if(gaps&&n.gap&&full(n.s))cur=null;
+  if(cur)cur.c.push(n);else o.push(n)});return o};
+SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.length*.6,out=[];let roots=tree(L);roots=regroup(roots,gaps);
+ const add=(q,a,t)=>out.push({q:q.slice(0,600),a:(a||'').slice(0,1500),g:t?cap(bare(t).replace(/^the /,'')).slice(0,90):''});
+ const facts=n=>n.c.flatMap(x=>[x.s+(x.a?' '+x.a:''),...facts(x)]);
+ const prompt=(n,up)=>!!(n.a||full(n.s)||frag(n.s)||aspect(n.s,up)||aspect((n.s.match(/^([^:?]{2,60}):\s+\S/)||[,''])[1],up)||YES.test(n.s));
+ const walk=(n,t,path)=>{const s=n.s,colon=s.match(/^([^:?]{2,60}):\s+(.+)$/),key=colon&&aspect(colon[1],!!t);
+  /* Etiology: herpesvirus */
+  if(key&&t){const v=colon[2];if(full(v)||frag(v))add(SHEET.ask(v,t,`${t}, ${key.t}`),n.a,t);else add(SHEET.ask(colon[1],t,path),[v,...facts(n)].join('; '),t);return}
+  if(colon&&!t&&!n.c.length&&titleish(colon[1])&&(full(colon[2])||frag(colon[2])||aspect(colon[2]))){add(SHEET.ask(colon[2],bare(colon[1])),n.a,colon[1]);return}
+  const isQ=full(s)||frag(s),asp=!isQ&&aspect(s,!!t);
+  if(!n.c.length){if(isQ||asp||YES.test(s))add(SHEET.ask(s,t,path),n.a,t);
+   else if(!t)add(n.a?s:wc(s)<8&&!/[.!]$/.test(s)?`What is ${low(bare(s))==bare(s)?bare(s):bare(s)}?`.replace(/^What is (.+)\?$/,(x,y)=>plural(y)?`What are ${y}?`:x):s,n.a,'');
+   else add(SHEET.ask(s,t,path),n.a,t);return}
+  const hot=n.c.filter(x=>x.c.length||prompt(x,true)),cold=n.c.filter(x=>!hot.includes(x));
+  if(isQ||asp){
+   /* lines under a question: statements are its answer, more questions are follow-ups */
+   const m=s.match(/^what(?:'s|’s| is| are) (?:an? )?([^?]+)\??$/i),sub=!t&&m&&!aspect(m[1],true)?bare(m[1]):'',q=SHEET.ask(s,t,path),top=t||sub;
+   add(q,[n.a,...cold.map(x=>x.s)].filter(Boolean).join('; '),top||(hot.length?bare(s):''));
+   for(const x of hot){if(top)walk(x,top,asp?`${top}, ${asp.t}`:'');else{const k=out.length;walk(x,'','');if(out[k]){out[k].g=bare(s);if(IT.test(x.s)||frag(x.s)||aspect(x.s))out[k].q=`${bare(s)}${/\?$/.test(s)?'':'?'} ${out[k].q}`}}}return}
+  /* a title: never a question by itself. Plain statements under it become one question with them as the answer */
+  const T=LABEL.test(s)?'':bare(s),name=T&&t&&/(form|type|stage|phase)$/i.test(T)&&!says(T,t)?`the ${low(T)} of ${t}`:T,g0=out.length;
+  const said=cold.filter(x=>wc(x.s)>3||/[.!]$/.test(x.s)||/\d/.test(x.s)),tiny=cold.filter(x=>!said.includes(x));
+  for(const x of n.c)if(hot.includes(x)||tiny.includes(x)){if(tiny.includes(x)&&!T)add(SHEET.ask(x.s,''),x.a,'');else walk(x,name,'')}
+  if(said.length)T?add(`What are the key facts about ${name}?`,said.map(x=>x.s.replace(/[.;]$/,'')).join('; '),name):said.forEach(x=>add(x.s,x.a,''));
+  if(!T)for(const o of out.slice(g0))o.g||=bare(s)};
+ for(const n of roots)walk(n,'','');
+ const shape=L.some(n=>n.c.length);return{items:out.filter(x=>x.q.length>1),shape}};
+
+/* rich text from OneNote, Word, Google Docs and web pages, as indented lines. Nothing in it is run or shown */
+SHEET.fromHtml=h=>{const d=new DOMParser().parseFromString(h,'text/html'),o=[];let marks=0;d.querySelectorAll('script,style,head').forEach(x=>x.remove());
+ const len=v=>{const m=/(-?[\d.]+)(in|pt|px|cm|em)/.exec(v||'');return m?m[1]*({in:96,pt:1.333,px:1,cm:37.8,em:16}[m[2]]):0},own=e=>{let t='';for(const c of e.childNodes)if(c.nodeType==3)t+=c.data;else if(c.nodeType==1&&!/^(UL|OL|TABLE)$/.test(c.tagName)&&!/mso-list:\s*ignore/i.test(c.getAttribute('style')||''))t+=c.tagName=='BR'?'\n':/^(P|DIV|H\d)$/.test(c.tagName)?'\n'+own(c)+'\n':own(c);return t};
+ const put=(t,l,b)=>{for(const x of t.split('\n'))if(x.replace(/\u00a0/g,' ').trim()){o.push('\t'.repeat(Math.max(0,l))+(b?'• ':'')+clean(x.replace(/\u00a0/g,' ')));b=false}};
+ const go=(e,l)=>{for(const c of e.children){const s=c.getAttribute('style')||'',T=c.tagName;
+  if(T=='LI'){marks++;const v=+c.getAttribute('aria-level')||0,k=v?v:l;put(own(c),k,1);go2(c,k);continue}
+  if(T=='UL'||T=='OL'){go(c,l+1);continue}
+  const ms=/mso-list:[^;"]*level(\d)/i.exec(s);if(ms){marks++;put(own(c).replace(/^\s*(?:[•·o§-]|\d+[.)])\s+/,''),+ms[1],1);continue}
+  if(c.querySelector('li,ul,ol,p,div,h1,h2,h3,h4,tr')){go(c,l);continue}
+  const t=own(c);if(t.trim()){const ind=Math.round(len(/margin-left:\s*([^;]+)/i.exec(s)?.[1])/36);if(ind>0)marks++;put(t,ind>0?ind:0)}}},go2=(e,k)=>{for(const c of e.children)if(c.tagName=='UL'||c.tagName=='OL')go(c,k+1);else if(c.querySelector('ul,ol'))go2(c,k)};
+ go(d.body,0);const least=Math.min(...o.map(x=>x.match(/^\t*/)[0].length));return marks?o.map(x=>x.slice(least)).join('\n'):''};
+/* the same questions as an indented bullet list */
+SHEET.bullets=qs=>{const o=[];let g=null;for(const q of qs){if((q.g||'')!=g){g=q.g||'';if(g)o.push([0,g])}const l=g?1:0;o.push([l,q.q+(q.st=='out'?' (answer from outside the lecture)':'')]);if(q.a)for(const a of q.a.split(/;\s+|\n/).filter(x=>x.trim()))o.push([l+1,a.trim()])}return o};
+/* questions that share a title stay together */
+SHEET.group=qs=>{const m=new Map;for(const q of qs){const k=q.g?q.g.toLowerCase():'';m.has(k)||m.set(k,[]);m.get(k).push(q)}return[...m.values()]};
+}
+if(typeof module!='undefined')module.exports=SHEET;

@@ -29,8 +29,10 @@ BRAIN.index=(U,name='')=>{const df={},pg={};for(const u of U){u.k=new Set(terms(
  /* what the whole lecture is about. Slides leave it unsaid, so a question naming it still counts as covered */
  const topic=new Set([...terms(name.replace(/\blecture\b|\d+/gi,'')),...(U[0]?.head?terms(U[0].t):[])]);for(const[k,v]of Object.entries(al))if([...topic].some(t=>near(t,v[0])||near(t,k))){topic.add(k)}
  return{U,df,al,mid,topic,N:U.length}};
+/* vet school words for things lectures say more plainly */
+const SAME={};for(const l of ['etiology aetiology cause causes caused agent pathogen','transmission transmitted transmit spread spreads route shed','signs sign symptoms symptom presentation','treatment treated treat therapy treatments drug','prevention prevent prevented vaccine vaccination control','diagnosis diagnosed diagnose diagnostic test','prognosis survival outcome','mortality fatal death die deaths','lesions lesion','zoonotic zoonosis humans']){const k=[...new Set(l.split(' ').map(stem))];for(const w of k)SAME[w]=k.filter(x=>x!=w)}
 const idf=(I,w)=>Math.log(1+(I.N+1)/((I.df[w]||0)+.5)),near=(a,b)=>a==b||a.length>4&&b.length>4&&(a.startsWith(b)||b.startsWith(a))&&Math.abs(a.length-b.length)<7;
-const hit=(I,w,S)=>{if(S.has(w))return 1;for(const k of S)if(near(k,w))return .9;const a=I.al[w];if(a&&a.every(x=>S.has(x)))return .9;return 0};
+const hit=(I,w,S)=>{if(S.has(w))return 1;for(const k of S)if(near(k,w))return .9;if(SAME[w]?.some(x=>S.has(x)))return .85;const a=I.al[w];if(a&&a.every(x=>S.has(x)))return .9;return 0};
 /* best places for a question. cover = how much of what was asked really is there */
 BRAIN.find=(I,q,extra='')=>{const T=[...new Set(terms(q))],X=[...new Set(terms(extra))].filter(w=>!T.includes(w));if(!T.length&&!X.length)return[];
  const W=T.map(w=>{const tp=hit(I,w,I.topic)>0;return[w,idf(I,w)*(tp?.35:1),tp]}),tot=W.reduce((s,x)=>s+x[1],0)||1,ql=q.toLowerCase(),first=T[0],of=ql.match(/\b(?:the|some|main|three|two|four|five)? ?([a-z]{4,}) (?:of|for|in) /),lead=of&&!/^(name|kind|rate|part)/.test(of[1])?stem(of[1]):'';
@@ -45,7 +47,7 @@ BRAIN.find=(I,q,extra='')=>{const T=[...new Set(terms(q))],X=[...new Set(terms(e
 const under=(I,i)=>{const o=[],h=I.U[i];for(let k=i+1;k<I.U.length&&o.length<6;k++){const u=I.U[k];if(u.head||u.pi!=h.pi)break;o.push(u)}return o};
 /* an answer in the lecture's own words, or null when the lecture doesn't cover it */
 BRAIN.answer=(I,q)=>{const F=BRAIN.find(I,q).filter(x=>x.cover>=.52);for(const x of F.slice(0,6)){const u=x.u;let l;
-  if(u.head||/:$/.test(u.t)){l=under(I,x.i);if(!l.length)continue}
+  if(u.head||/:$/.test(u.t)||terms(u.t).every(w=>terms(q).includes(w))){/* a heading: the answer is what's listed under it */l=under(I,x.i);if(!l.length)continue}
   else{l=[u];const n=I.U[x.i+1];if(n&&!n.head&&n.pi==u.pi&&/^(this|it|they|these|that)\b/i.test(n.t)&&words(u.t).length+words(n.t).length<50)l.push(n)}
   const a=l.map(y=>y.t).join(l.length>1&&l.every(y=>words(y.t).length<14&&!/[.!?]$/.test(y.t))?'; ':' ').slice(0,600);if(a.toLowerCase().replace(/\W/g,'')==q.toLowerCase().replace(/\W/g,''))continue;return{a,p:u.p,s:l[0].t,low:x.cover<.66}}return null};
 /* where a question lives, with the lines around it */
