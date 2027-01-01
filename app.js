@@ -148,7 +148,7 @@ function pick(min,seed){
 /* Rarity time: finished timers in a row count toward the next egg, up to double its own minutes.
    It is lost by ending the session, stopping early, or not starting again within KEEP minutes. */
 const KEEP=40,bonus=()=>{const s=S.docs.ses;return s&&Date.now()<s.until?s.min:0},rare=(m,b)=>m+Math.min(m,b||0),dropSes=()=>{if(S.docs.ses)put('ses',null)};
-const startStudy=(min,sub)=>{asking=false;const base=bonus();dropSes();wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:min,acc:0,run:n,sub,base});track(left());study()};
+const startStudy=(min,sub)=>{asking=false;const base=bonus();dropSes();wake();askPerm();held=false;soundBtn();const n=Date.now();put('timer',{t:'t',start:n,target:min,acc:0,run:n,sub,base});track(left());draw()};
 /* breaks go in the record too */
 const logBreak=b=>{const m=Math.round(Math.min(b.len,(Date.now()-b.start)/6e4));if(m>=1&&!b.test)put('k'+b.start,{t:'k',at:b.start,min:m})};
 function finish(min,early){
@@ -158,7 +158,7 @@ function finish(min,early){
  if(early)dropSes();else put('ses',{t:'ses',min:(t.base||0)+min,until:Date.now()+KEEP*6e4});
  if(min>=5)put('a'+t.start,{t:'a',sp:pick(rm,t.start),min,rm,at:Date.now(),sub:t.sub||'',name:'',done:false});
  put('timer',null);
- if(early)stopTrack();else unlock();
+ if(early)stopTrack();else{unlock();pref.play=null;keep()}
  if(min>=5&&!early)alertUser(`Study time is done. Your ${eggFor(rm).name} is ready to hatch.`);
  else if(min>=5)bell();
  draw()}
@@ -172,7 +172,8 @@ let hub=null,phase='',asking=false,offer=0,hatchId='';
 /* when a break ends the rest of the farm locks until the next full study session, or End session */
 const locked=()=>!!S.docs.lock,lock=()=>put('lock',{t:'l',at:Date.now()}),unlock=()=>{if(locked())put('lock',null)};
 /* a paused timer locks it too, so a pause is not a free break */
-const paused=()=>{const t=T();return!!t&&!t.run&&!t.test},shutOut=()=>locked()||paused();
+/* the farm, room and animals are for before and after: shut for the whole study timer, running or paused. Breaks stay open */
+const timing=()=>{const t=T();return!!t&&!t.test},shutOut=()=>locked()||timing();
 const endBtn=()=>locked()?'<button id="ends">End session</button>':'';
 function endSession(){if(T()){asking='end';study();return}if(bonus()&&asking!='idle'){asking='idle';location.hash='study';study(true);return}asking=false;dropSes();unlock();say('Session ended. The farm is open.');location.hash='farm';view()}
 /* a practice run: same timer, alert and hatch, but the animal only visits and nothing is saved */
@@ -197,7 +198,7 @@ function study(force){
  if(t){W.setEgg(eggK(t.test?pref.min:rare(t.target,t.base)),{warm:!!t.run});const m=Math.floor(spent(t)/6e4);
   Q.innerHTML=`<h2>${t.run?'Keeping your egg warm':'Paused'}</h2><div class="big" id="left" role="timer"></div><div class="prog"><i id="arc"></i></div><p class="soft">${t.test?'This is a test. Switch to another app now and wait for the alert.':(t.sub?esc(t.sub)+', ':'')+dur(t.target)+' for a '+eggFor(rare(t.target,t.base)).name}</p>`+
   (asking?`<p><b>${t.test?'Stop the test?':m>=5?`Stop now and you'll get a ${eggFor(m).name} for ${dur(m)}.`:'Stop before 5 minutes and there is no egg.'}${!t.test&&t.base?` You’ll also lose your ${dur(t.base)} of rarity time.`:''}</b></p><div class="row"><button class="go" id="no">Keep studying</button><button id="yes">${asking=='end'?'End session':'Stop now'}</button></div>`
-  :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button>${endBtn()}</div>${locked()?'<p class="soft">The farm opens again when this timer is done.</p>':paused()?'<p class="soft">The farm is closed while your timer is paused.</p>':''}`+alerts());
+  :`<div class="row"><button class="go" id="pp">${t.run?'Pause':'Resume'}</button><button id="stop">Stop early</button>${endBtn()}</div>${shutOut()?'<p class="soft">The farm opens again when this timer is done.</p>':''}`+alerts());
   if(asking){$('#no').onclick=()=>{asking=false;study()};$('#yes').onclick=()=>{const end=asking=='end';asking=false;if(end)unlock();const x=T(),m=x?Math.min(x.target,Math.floor(spent(x)/6e4)):0;if(x)finish(m,true);if(end&&m<5)endSession()}}
   else{$('#pp').onclick=()=>{wake();const x=T();held=false;soundBtn();put('timer',{...x,acc:spent(x),run:x.run?0:Date.now()});T().run?track(left()):stopTrack();draw()};$('#stop').onclick=()=>{asking=true;study()}}
  }else if(egg){W.setEgg(eggK(egg.rm||egg.min),{ready:true});
@@ -234,8 +235,20 @@ const backup=makeBackup({S,pref,keep,say,$,uis:Object.keys(UIS),busy:()=>!!(T()|
 /* break games: only during a real break, never beside a timer, a lock or the break-alert test */
 const onBreak=()=>{const b=S.docs.brk;return b&&!b.test&&!T()&&!locked()&&left()>0?b:null};
 const games=makePlay({brk:onBreak,left,pref,keep,tone,clock,esc,mine:()=>[...new Set(live().map(a=>a.sp))]});
+/* playing for 10 minutes with no timer and no break brings up a question, then again every 5 minutes. Time in the Study hub
+   doesn't count, a finished session starts the count over, and so does half an hour away */
+const PLAY=10*6e4,MORE=5*6e4;let playAt=0,playKept=0;
+function playing(){
+ const n=Date.now(),d=Math.min(2000,n-playAt);playAt=n;
+ if(!ready||document.hidden||T()||S.docs.brk||locked()||guest||hatchId||!/farm|room|book/.test(view.v)||$('#nudge').open)return;
+ const p=pref.play&&n-pref.play.at<18e5?pref.play:{ms:0};pref.play={ms:p.ms+Math.max(0,d),at:n};
+ if(n-playKept>15000){playKept=n;keep()}
+ if(pref.play.ms<PLAY||document.querySelector('dialog[open]')||document.querySelector('#tour.on:not([hidden])'))return;
+ pref.play.ms=PLAY-MORE;keep();
+ $('#nudge p').textContent=pets().length?'You’ve been playing for a while. Your animals will be here when you’re done.':'You’ve been playing for a while. Study for a bit to hatch your first animal.';$('#nudge').showModal()}
+$('#nstudy').onclick=()=>{$('#nudge').close();location.hash='study'};$('#nmore').onclick=()=>$('#nudge').close();
 function tick(){
- if(ready)ambient();
+ playing();if(ready)ambient();
  if(ready&&S.docs.ses&&!T()&&!bonus()){asking=false;dropSes();draw()}
  games.tick();$('#playb').hidden=!onBreak();
  const t=T(),b=S.docs.brk,pill=$('#pill');let txt='',f=0;
@@ -328,7 +341,7 @@ function fit(){const p=view.v=='study'?$('#panel'):view.v=='me'?$('#look'):shopO
 function draw(){const L=shutOut();document.body.classList.toggle('locked',L);document.querySelectorAll('nav a').forEach(a=>!/study|hub/.test(a.hash)&&(L?a.setAttribute('aria-disabled','true'):a.removeAttribute('aria-disabled')));if(L&&view.v&&!/study|hub/.test(view.v))return view();hub?.draw();sync();study();if(shopOpen())shop();if(!$('#book').hidden)book();tick()}
 function view(){let v={farm:'farm',room:'room',animals:'book',hub:'hub',me:'me'}[location.hash.slice(1).split('/')[0]]||'study';
  if(hatchId)v='study';
- if(shutOut()&&v!='study'&&v!='hub'){v='study';say(paused()?'Your timer is paused. The farm opens when you resume.':'Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
+ if(shutOut()&&v!='study'&&v!='hub'){v='study';say(timing()?'The farm is closed while you study. It opens when your timer is done.':'Locked until you finish a study session. End session opens it.');history.replaceState(null,'','#study')}
  if(W.carry&&v!='farm')NEAR.drop()[1]();
  if(view.v!=v)$('#shop').hidden=true;if(view.v=='me'&&v!='me'){look.first=0;pref.made=1;keep()}view.v=v;
  $('#panel').hidden=v!='study';$('#book').hidden=v!='book';$('#hub').hidden=v!='hub';$('#look').hidden=v!='me';if(v=='me')look();if(v=='hub')hub.draw(true);const w=v=='farm'||v=='room';$('#walk').hidden=!w;if(!w)games.shut();$('#shopb').textContent=v=='farm'?'Build':'Decorate';
