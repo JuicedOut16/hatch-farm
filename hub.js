@@ -195,7 +195,7 @@ const drop=(t,m)=>`<label class="btn up">${t}<input type="file" data-up="1"${m?'
 const rows=n=>SHEET.group(n.qs).map((l,i,G)=>(l[0].g||G.length>1?`<h4>${esc(l[0].g||'Other questions')}</h4>`:'')+l.map(row).join('')).join(''),row=q=>`<div class="qrow"><button class="star" data-do="star" data-q="${q.id}" aria-pressed="${!!q.s}" aria-label="Star this question">${q.s?'★':'☆'}</button><details><summary>${esc(q.q)}${q.by=='ai'?' <i class="tagx">Made for me</i>':''}${q.m?' <i class="tagx r4">Missed</i>':''}${q.r=='x'?' <i class="tagx">Doesn’t make sense</i>':q.st=='no'&&!q.a?' <i class="tagx">Not in lecture</i>':''}</summary>${q.r=='x'?`<label>Reword it to bring it back<textarea rows="2" data-w="${q.id}">${esc(q.q)}</textarea></label>`:''}<label>Answer<textarea rows="2" data-a="${q.id}" placeholder="No answer yet">${esc(q.a||'')}</textarea></label>${from(q)}<div class="row"><button data-do="flag" data-q="${q.id}">${q.m?'Clear missed':'Mark as missed'}</button><button data-do="delq" data-q="${q.id}">Delete</button></div>${rateBar(q.q,q.id)}</details></div>`;
 function klass(id){const c=S.docs[id],ns=lecs(id),q=ns.reduce((s,n)=>s+n.qs.length,0),m=missed(ns);
  return`${back('','Study hub')}<h2>${esc(c.name)}</h2>${jobBox(id)}<label class="exam">Exam date<input type="date" id="exam" value="${esc(c.exam||'')}"></label>
- <section><h3>Lectures</h3><div class="row">${drop('Upload lectures',1)}</div><p class="soft">PDF, PowerPoint, Word or text. Each file becomes a lecture with the same name. Keep your own copy too.</p>${ns.map(n=>{const s=next(n);return`<a class="line" href="#hub/${n.id}"><b>${esc(n.name)}</b><span>${s?'Next: '+low(s[1]):'All five steps done'}${n.file?'':', no file'}${missed([n])?', '+missed([n])+' missed':''}</span></a>`}).join('')}
+ <section><h3>Lectures</h3><div class="row">${drop('Upload lectures',1)}</div><p class="soft">PDF, PowerPoint, Word or text. Each file becomes a lecture with the same name. Keep your own copy too.</p>${upBox(id)}${ns.map(n=>{const s=next(n);return`<a class="line" href="#hub/${n.id}"><b>${esc(n.name)}</b><span>${s?'Next: '+low(s[1]):'All five steps done'}${n.file?'':', no file'}${missed([n])?', '+missed([n])+' missed':''}</span></a>`}).join('')}
  <form data-f="lec" class="row add"><input type="text" id="ln" maxlength="60" placeholder="Or type a lecture name" aria-label="Lecture name" autocomplete="off"><button class="go">Add lecture</button></form></section>
  ${q?`<section class="box"><h3>Study the whole class</h3><p class="soft">${pl(q,'question')} across ${pl(ns.length,'lecture')}. Good for exam week.</p><div class="row"><button data-do="run" data-m="recall">Active learning</button><button data-do="run" data-m="cards">Flashcards</button>${q&&all(ns).some(x=>x.s)?'<button data-do="run" data-m="recall" data-s="1">Starred only</button>':''}${m?`<button data-do="run" data-m="miss">Missed questions (${m})</button>`:''}</div><details><summary>Practice test on everything</summary>${testBox(id)}</details></section>`:''}
  ${oneBox()}
@@ -229,7 +229,7 @@ const cardStep=(n,step,done,st,url)=>{const k=n.qs.filter(q=>has(q)&&fine(q)).le
 function lecture(id){const n={id,...S.docs[id]},c=S.docs[n.c],m=missed([n]),nx=next(n)?.[0],f=LF.now(id),st=n.qs.some(q=>q.s);
  const step=(i,body,st)=>{const[k,t]=STEPS[i];return`<section class="box step${nx==k?' nx':''}"><h3><i>${did(n,k)?'✓':i+1}</i>${t}</h3>${st?`<p class="soft">${st}</p>`:''}${body}</section>`},when=k=>n.done?.[k]?'Last done '+new Date(n.done[k]).toLocaleDateString([],{month:'short',day:'numeric'})+'.':'';
  const url=/^https:\/\//.test(n.link||'')?n.link:'';
- return`${back(n.c,c?.name||'Class')}<h2>${esc(n.name)}</h2><button id="tourl">Show me around</button>${jobBox(id)}${blankBox(n)}`+
+ return`${back(n.c,c?.name||'Class')}<h2>${esc(n.name)}</h2><button id="tourl">Show me around</button>${upBox(id)}${jobBox(id)}${blankBox(n)}`+
  step(0,`<div class="row">${f||n.notes?`<a class="btn go" href="#hub/${id}/see">Open lecture and write</a>`:''}${drop(n.file?'Replace file':'Upload lecture')}</div>${n.file&&!f?`<p class="warn">The file “${esc(n.file.name)}” isn’t on this device. Upload it here to read it and get answers. Your questions are safe.</p>`:n.file?`<p class="soft">${esc(n.file.name)}${n.file.n>1?', '+n.file.n+' '+(n.file.unit||'page').toLowerCase()+'s':''}${n.file.scan?'. This file is pictures of text, so the app can’t read it. Paste the text into your notes below.':''}</p>`:''}
  ${writeBox(n)}${aiBox(n)}
  ${n.qs.length?`<details><summary>See my questions</summary><p class="soft">Tap a star to put a question on your practice test. Tap a question for its answer.</p>${n.qs.some(q=>q.by=='ai'&&!q.s)?'<button data-do="unai">Delete the ones made for me</button><p class="soft">Starred ones stay.</p>':''}${rows(n)}</details>`:''}
@@ -252,15 +252,21 @@ function sheet(id,lay=TF.lay){const ns=scope(id),L=[];for(const n of ns){if(ns.l
   if(n.notes)L.push(['h','Notes'],['a',n.notes],['gap'])}return L}
 const titleOf=id=>S.docs[id].name,subOf=id=>(id[0]=='n'?(S.docs[S.docs[id].c]?.name||'')+', ':'')+new Date().toLocaleDateString([],{year:'numeric',month:'long',day:'numeric'});
 async function upload(files){
- const p=page(),many=p[0]=='c';let last='',bad=0;
- for(const[i,f]of[...files].entries()){say(`Reading ${f.name}…`);
-  if(f.size>8e7){bad++;say(f.name+' is too big. Keep files under 80 MB.');continue}
-  let id=p;const name=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim().slice(0,80);
-  if(many){const x=lecs(p).find(n=>n.name==name);id=x?x.id:'n'+(Date.now()+i)}
-  try{if(S.docs[id]?.file&&S.docs[id].file.name!=f.name)await LF.dropInk(id);const r=await LF.put(id,f),file={name:f.name,n:r.pages.length,unit:r.unit,scan:LF.words(r)<40*r.pages.length&&LF.words(r)<2000&&r.kind!='text'?1:0};
-   if(S.docs[id])edit(id,{file});else put(id,{t:'n',c:p,name,at:Date.now()+i,qs:[],notes:'',done:{},file});last=r.kept?(file.scan?f.name+' is pictures, so the app can’t read its words.':pl(files.length,'lecture')+' ready.'):'It works for now, but this device couldn’t save the file.'}
-  catch(e){bad++;last=e.message=='offline'?'Connect to the internet to open PDFs the first time.':/^(ppt|doc|key|pages)$/i.test(f.name.split('.').pop())?`${f.name} is an older format. Save it as a PDF and upload that.`:`Couldn’t open ${f.name}. Try saving it as a PDF.`}}
- draw(true);say(last)}
+ if(up?.on)return say('Still reading the last file.');const p=page(),many=p[0]=='c';
+ up={p,m:'Reading your file…',on:1};draw(true);
+ const show=m=>{up.m=m;const b=$('#upm');if(b)b.textContent=m},good=[],why=[];
+ for(const[i,f]of[...files].entries()){show(`Reading ${f.name}…`);
+  if(f.size>8e7){why.push(f.name+' is too big. Keep files under 80 MB.');continue}
+  let id=p,name=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim().slice(0,80)||'Lecture';
+  if(many){let x=lecs(p).find(n=>n.name==name);/* a different file with the same name is a second copy, such as one with her writing on it. Keep both */
+   const had=x?.file&&await LF.get(x.id);if(had?.buf&&had.buf.byteLength!=f.size){const base=name;let k=2;while((x=lecs(p).find(n=>n.name==base+' '+k))&&x.file?.size!=f.size)k++;name=base+' '+k}id=x?x.id:'n'+(Date.now()+i)}
+  try{if(S.docs[id]?.file&&S.docs[id].file.name!=f.name)await LF.dropInk(id);const r=await LF.put(id,f,(a,b)=>show(`Reading ${f.name}, page ${a} of ${b}…`)),w=LF.words(r),file={name:f.name,size:f.size,n:r.pages.length,unit:r.unit,scan:w<40*r.pages.length&&w<2000&&r.kind!='text'?1:0};
+   if(S.docs[id])edit(id,{file});else put(id,{t:'n',c:p,name,at:Date.now()+i,qs:[],notes:'',done:{},file});good.push({id,name,scan:file.scan,kept:r.kept})}
+  catch(e){const k=e?.message,x=f.name.split('.').pop();why.push(k=='offline'?'Connect to the internet to open PDFs the first time.':k=='empty'||k=='gone'?`${f.name} came in empty. Open it in Files first so it finishes downloading, then upload it again.`:k=='slow'?`${f.name} took too long to read. Try again, or save it as a smaller PDF.`:e?.name=='PasswordException'?`${f.name} has a password on it. Save a copy without one.`:/^(ppt|doc|key|pages)$/i.test(x)?`${f.name} is an older format. Save it as a PDF and upload that.`:`Couldn’t open ${f.name}. (${String(e?.name||'Error').slice(0,40)}: ${String(k||'').slice(0,90)})`)}}
+ up={p,good,why};draw(true);say(good.length?pl(good.length,'lecture')+' ready.':why[0]||'Nothing was uploaded.')}
+/* what happened to the last upload stays on the page until she leaves it or closes it */
+let up=null;
+const upBox=id=>!up||up.p!=id?'':up.on?`<section class="box nx" id="up"><b id="upm" role="status">${esc(up.m)}</b><p class="soft">Big files can take a minute. Keep this page open.</p></section>`:`<section class="box nx" id="up">${up.good.map(g=>`<p><b>${esc(g.name)} is ready.</b></p>${g.scan?'<p class="soft">This file is pictures, so you can see it and your writing, but I can’t read its words. Keep the original lecture too, for questions and answers.</p>':''}${g.kept?'':'<p class="soft">This device couldn’t save the file, so it’s only here until you close the app.</p>'}<div class="row"><a class="btn go" href="#hub/${g.id}/see">Open ${up.good.length>1?esc(g.name):'it'}</a></div>`).join('')}${up.why.map(w=>`<p class="warn">${esc(w)}</p>`).join('')}<div class="row"><button data-do="upx">Close this</button></div></section>`;
 
 /* ---------- drawing and taps ---------- */
 const page=()=>location.hash.slice(1).split('/')[1]||'',sub=()=>location.hash.slice(1).split('/')[2]||'';
@@ -268,7 +274,7 @@ function draw(force){
  if(el.hidden)return;const a=document.activeElement;
  if(!force&&(busy||a&&el.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)||(page()=='run'||sub())&&draw.p==page()+(sub()&&page()[0]=='n'&&S.docs[page()]?'/see':'')))return;/* saves can arrive late, so a page drawn without them is drawn again */
  const p=page(),sp=sub()&&p[0]=='n'&&S.docs[p],key=p+(sp?'/see':''),keepP=sp&&draw.p==key&&$('#paper'),qv=$('#qq')?.value,open=[...el.querySelectorAll('details')].map(d=>d.open),same=draw.p==key,top=el.scrollTop,pt=keepP?keepP.scrollTop:0;draw.p=key;
- if(!same)ready=null;
+ if(!same){ready=null;if(up&&!up.on&&up.p!=p)up=null}
  if(p[0]=='n'||p[0]=='c')for(const n of scope(p))if(LF.now(n.id)===undefined&&n.file){Promise.all(scope(p).map(n=>LF.get(n.id))).then(()=>{if(page()==p)draw(!/INPUT|TEXTAREA/.test(document.activeElement?.tagName))});break}
  el.classList.toggle('wideh',!!sp);
  el.innerHTML='<div>'+(p=='run'?runView():p[0]=='c'&&S.docs[p]?klass(p):sp?see(p):p[0]=='n'&&S.docs[p]?lecture(p):home())+'</div>';
@@ -293,7 +299,7 @@ const DO={
    for(const n of l){const x=await LF.get(n.id);if(x?.buf){f.push(new File([x.buf],x.name,{type:x.type}));await LF.ink(n.id);if(LF.drawn(x))f.push(await LF.withInk(x,x.name.replace(/\.[^.]+$/,'')+' with my drawing.pdf'))}}ready={id,f,l:l.map(n=>[n.id,sig(n.id)])}}
   try{const r=await LF.save(ready.f,dl);if(r=='again'){draw(true);return say('Your copy is ready. Tap once more to save it.')}if(r!='no'){for(const[k,v]of ready.l)if(S.docs[k])edit(k,{copy:v});say(r=='saved'?'Saved. In OneNote, use Insert, then File.':'Copy sent.')}}catch{say('It wasn’t saved. Try again.')}ready=null;draw(true)},
  copyall(){const id=page();copy(titleOf(id)+'\n'+subOf(id)+'\n\n'+sheet(id).map(LF.plain).join('\n'),'Copied. Paste it into a OneNote page.')},
- ink(b){LF.tool.k=b.dataset.k;rebar()},inkc(b){LF.tool.c=b.dataset.c;rebar()},inku(){if(!LF.undo($('#paper')))say('Nothing to undo.')},inkon(){LF.tool.on=!LF.tool.on;rebar();if(!LF.tool.on)LF.flushInk()},
+ upx(){up=null;draw(true)},ink(b){LF.tool.k=b.dataset.k;rebar()},inkc(b){LF.tool.c=b.dataset.c;rebar()},inku(){if(!LF.undo($('#paper')))say('Nothing to undo.')},inkon(){LF.tool.on=!LF.tool.on;rebar();if(!LF.tool.on)LF.flushInk()},
  unplan(){const r=plan?.raw;plan=null;draw(true);if($('#qq'))$('#qq').value=r||''},bul(){onLines(l=>/^\s*•/.test(l)?l.replace(/^(\s*)•\s*/,'$1'):l.replace(/^(\s*)(?:[-*◦▪]\s+)?/,'$1• '))},ind(b){const k=+b.dataset.v;onLines(l=>k>0?'    '+(/^\s*$/.test(l)?'• ':'')+l:l.replace(/^(?:\t| {1,4})/,''))},
  rate(b){const id=b.dataset.q,v=b.dataset.r=='x'?'x':+b.dataset.r,it=id?null:run?.items[run.i],L=id?page():it?.lec,d=S.docs[L],x=id?d?.qs.find(q=>q.id==id):it;if(!x)return;
    const was=rated(x.q),r=was===v?0:v;X.pref.rate=[...rates().filter(o=>norm(o.q)!=norm(x.q)),...(r?[{q:x.q.slice(0,300),r}]:[])].slice(-120);X.keep();

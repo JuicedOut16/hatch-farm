@@ -22,7 +22,7 @@ const TOURS={
  {n:1,go:'hub',at:'nav a[href="#hub"]',t:'The Study hub is optional',d:'Your lectures, questions, flashcards and tests live here. The game works fine without it.'},
  {n:1,go:'hub',at:'#cn',t:'Add a class',d:'Then open it and upload your lectures. The first time you open a lecture, I can show you around that too.'}],
  lecture:[
- {n:1,at:'.step .up',t:'Your lecture file',d:'Upload a PDF, PowerPoint or Word file, or swap in a new one.'},
+ {n:1,at:'.step .up',t:'Your lecture file',d:'Upload a PDF, PowerPoint or Word file, or swap in a new one. To keep writing you did in OneNote, bring the page in as a PDF.'},
  {n:1,at:'#hub a[href$="/see"]',t:'Read it and write questions',d:'Opens the lecture beside your questions. Tap “Draw on lecture” there to write or highlight on it.'},
  {n:3,at:'#qq',t:'Paste your whole study sheet',d:'Titles and bullet points are fine. Each line becomes a question about its title, and you check them before they’re added.'},
  {n:4,at:'#focus',t:'Pick what to focus on',d:'Type or tap something like clinical signs. New questions, flashcards and tests will be about that.'},
