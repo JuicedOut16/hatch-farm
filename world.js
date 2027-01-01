@@ -127,13 +127,15 @@ function stepInside(dt){
    for(const b of room.blocks){const ex=m.position.x-b[0],ez=m.position.z-b[1],e=Math.hypot(ex,ez)||.01,r=b[2]+.35;if(e<r&&!NAPS.some(n=>n[0]==o.tx&&n[1]==o.tz&&Math.hypot(n[0]-b[0],n[1]-b[1])<r)){/* slide round the furniture */const s=ex*dz-ez*dx>0?1:-1;m.position.x=b[0]+ex/e*r+ez/e*v*s;m.position.z=b[1]+ez/e*r-ex/e*v*s;o.stuck=(o.stuck||0)+dt;if(o.stuck>3){o.stuck=0;[o.tx,o.tz]=spot()}}}}
   m.position.x=Math.max(-5.2,Math.min(5.2,m.position.x));m.position.z=Math.max(-4.1,Math.min(4.2,m.position.z))}}
 /* put the chosen look on her */
-let worn='';
+let worn='',longWear=false;
+/* coats, dresses and skirts open up with each step, and fold over her lap when she sits */
+const flow={walk:{value:0},sit:{value:0}},flowM=T&&skinM.clone();if(T)flowM.onBeforeCompile=s=>{Object.assign(s.uniforms,{uWalk:flow.walk,uSit:flow.sit});s.vertexShader='uniform float uWalk,uSit;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat drop=max(0.,.47-position.y);transformed.z*=1.+uWalk*drop*1.3;float lap=uSit*smoothstep(0.,.05,position.z);transformed.y+=lap*drop;transformed.z+=lap*drop*.6;')};
 W.dress=l=>{l=fixLook(l);const k=JSON.stringify(l);if(!you||k==worn)return;worn=k;const b=you.children[0],g=HF.me(l);
  for(const p of[b,you])for(const m of[...p.children])if(m!=b){p.remove(m);m.traverse(o=>{o.geometry?.dispose();if(o.tat){o.material.map.dispose();o.material.dispose()}})}
  const me=x=>{const m=mesh(x);m.material=skinM;return m};
- b.add(me(g.body),me(g.hair));legs=[-.078,.078].map((x,i)=>{const m=me(i?g.leg.clone():g.leg);m.position.set(x,.36,0);you.add(m);return m});
- arms=g.arms.map((a,i)=>{const m=me(a.g),s=i?1:-1;m.position.set(s*(g.sh+.026),.725,-.005);m.rotation.z=s*.2;b.add(m);
-  if(a.tat){const q=new T.Mesh(new T.CylinderGeometry(.0455,.0415,.125,20,1,true,-1.25,2.5),new T.MeshLambertMaterial({map:HF.tattoo(a.tat),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));q.position.set(0,-.18,.004);q.rotation.y=s*.55;q.tat=1;m.add(q)}return m})};
+ const bm=me(g.body);longWear=g.long;if(g.long)bm.material=flowM;b.add(bm,me(g.hair));legs=[-.078,.078].map((x,i)=>{const m=me(i?g.leg.clone():g.leg);m.position.set(x,.36,0);you.add(m);return m});
+ arms=g.arms.map((a,i)=>{const m=me(a.g),s=i?1:-1;m.position.set(s*(g.sh+.026),.725,-.005);m.rotation.z=s*g.lean;b.add(m);
+  if(a.tat){const q=new T.Mesh(HF.inked(a.g,s*.55),new T.MeshLambertMaterial({map:HF.tattoo(a.tat),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));q.tat=1;m.add(q)}return m})};
 W.sync=s=>{state=s;if(!W.ok)return;W.dress(s.me);syncOut();syncRoom();syncInside()};
 
 /* ---------- moving about ---------- */
@@ -163,8 +165,8 @@ function step(dt,t){
  }else P.v=0;
  const seat=W.mode=='study';
  you.visible=!hatching;
- if(seat){you.position.set(-.25,.2,-2.5);you.rotation.y=.12;legs.forEach(l=>l.rotation.x=-1.5);arms.forEach((a,k)=>{a.rotation.x=-1.15+(calm?0:Math.sin(t*(k?7:3))*.05);});you.children[0].rotation.x=.08+Math.sin(t*1.4)*.02}
- else{const s=Math.sin(P.t)*P.v;you.position.set(P.x,Math.abs(s)*.06,P.z);you.rotation.y=P.a;legs[0].rotation.x=s*.8;legs[1].rotation.x=-s*.8;arms[0].rotation.x=W.carry?-1.5:-s*.7;arms[1].rotation.x=W.carry?-1.5:s*.7;you.children[0].rotation.x=0}
+ if(seat){you.position.set(-.25,.2,-2.5);you.rotation.y=.12;flow.sit.value=1;flow.walk.value=0;legs.forEach(l=>l.rotation.x=-1.5);arms.forEach((a,k)=>{a.rotation.x=-1.15+(calm?0:Math.sin(t*(k?7:3))*.05);});you.children[0].rotation.x=.08+Math.sin(t*1.4)*.02}
+ else{const s=Math.sin(P.t)*P.v;you.position.set(P.x,Math.abs(s)*.06,P.z);you.rotation.y=P.a;const st=s*(longWear?.5:.8);flow.sit.value=0;flow.walk.value=Math.abs(s);legs[0].rotation.x=st;legs[1].rotation.x=-st;arms[0].rotation.x=W.carry?-1.5:-s*.7;arms[1].rotation.x=W.carry?-1.5:s*.7;you.children[0].rotation.x=0}
  if(W.mode=='farm'){
   for(const[,o]of pets){const m=o.m;o.t+=dt;
    if(o.happy>0){o.happy-=dt;m.rotation.y=turn(m.rotation.y,Math.atan2(P.x-m.position.x,P.z-m.position.z),dt*8);m.position.y=calm?0:Math.abs(Math.sin(o.t*9))*.28;continue}

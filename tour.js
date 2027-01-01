@@ -15,7 +15,7 @@ const TOURS={
  {n:1,go:'farm',at:'#joy',t:'Walk around your farm',d:'Push the stick to walk and drag anywhere to look around. Walk up to an animal to pet it.'},
  {n:8,go:'farm',at:'#shopb',t:'Build your farm',d:'Studying earns seeds. Spend them on trees, fences, a barn and more, all with a new look.'},
  {n:1,go:'room',at:'#shopb',t:'Decorate your room',d:'Buy furniture and new room styles. Your animals can live in here too.'},
- {n:8,go:'room',at:'#meb',t:'Make your character look like you',d:'People have a new, rounder look. Choose hair, beards, glasses and sunglasses, piercings, tattoos and clothes.'},
+ {n:9,go:'room',at:'#meb',t:'Make your character look like you',d:'Choose hair, beards, glasses, tattoos and clothes. Piercings now come in gold, silver and black.'},
  {n:1,go:'animals',at:'nav a[href="#animals"]',t:'See all your animals',d:'Tap one to name it, or to move it to the farm, the house or the barn.'},
  {n:2,go:'animals',at:'nav a[href="#animals"]',t:'The animals have a new look',d:'Every one was made again: softer, rounder and cuter.'},
  {n:1,go:'hub',at:'nav a[href="#hub"]',t:'The Study hub is optional',d:'Your lectures, questions, flashcards and tests live here. The game works fine without it.'},
