@@ -24,9 +24,10 @@ const TOURS={
  {n:1,at:'.step .up',t:'Your lecture file',d:'Upload a PDF, PowerPoint or Word file, or swap in a new one.'},
  {n:1,at:'#hub a[href$="/see"]',t:'Read it and write questions',d:'Opens the lecture beside your questions. Tap “Draw on lecture” there to write or highlight on it.'},
  {n:3,at:'#qq',t:'Paste your whole study sheet',d:'Titles and bullet points are fine. Each line becomes a question about its title, and you check them before they’re added.'},
+ {n:4,at:'#focus',t:'Pick what to focus on',d:'Type or tap something like clinical signs. New questions, flashcards and tests will be about that.'},
  {n:2,at:'[data-do=ans]',t:'Get answers and questions',d:'One tap, nothing to paste. Answers come only from your lecture, with the page they’re on.'},
  {n:1,at:'[data-m=recall]',t:'Active learning',d:'Type your answer, check it, then mark it right or wrong.'},
- {n:3,at:'[data-m=cards]',t:'Flashcards',d:'Flip them here, send them to Quizlet, or bring a Quizlet set in. The steps for Quizlet’s website are right under this.'},
+ {n:4,at:'#cards',t:'Flashcards from your lecture',d:'One tap makes clear questions with answers. Your own questions join them once they have an answer, grouped by topic.'},
  {n:2,at:'[data-do=test]',t:'Practice test',d:'Made from your lecture. Written, multiple choice or both. Star a question to make sure it’s on the test.'},
  {n:3,at:'[data-do=save]',t:'Save your own copy',d:'Send it to OneNote or Files as a question list or as bullet points. Treat this app as a workspace, not your main storage.'}]};
 window.makeTour=X=>{

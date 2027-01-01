@@ -20,7 +20,12 @@ const low=s=>/^[A-Z][a-z]/.test(s)?s[0].toLowerCase()+s.slice(1):s,cap=s=>s?s[0]
 /* does a title take "are"? Many disease names end in s and still take "is" */
 const plural=t=>{const w=(t.split(/ (?:of|in|with|and the) /)[0].match(/[a-z'’-]+$/i)||[''])[0];return/ and | & /.test(t)&&!/disease|syndrome/i.test(t)||/[^sui'’]s$/i.test(w)&&!/^(rabies|diabetes|herpes|mumps|measles|scabies|caries|ascites|physics|genetics|.*(osis|itis|asis|ides|ics|pes|ncreas|ceps))$/i.test(w)};
 /* "etiology", "clinical signs", "signs and treatment in chickens": the sort of line that only makes sense about a title */
-const aspect=(s,loose)=>{s=bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,'');const k0=s.toLowerCase().replace(/\.$/,'');if(SHORT[k0])s=SHORT[k0];if(!s)return null;const m=s.match(/^(.+?)( (?:in|during|with|by|between|among|on) .+)?$/i);
+/* "RX2", "Signs x3", "3 clinical signs" and "Tx (2)" ask for that many of something */
+const NUMS='two three four five six seven eight nine ten'.split(' '),many=w=>({etiology:'causes',cause:'causes',diagnosis:'diagnostic tests'})[w]||(/s$/.test(w)&&!/(sis|us|ss)$/.test(w)?w:/sis$/.test(w)?w.replace(/is$/,'es'):/[^aeiou]y$/.test(w)?w.slice(0,-1)+'ies':w+'s');
+const count=s=>{let m=s.match(/^(rx|tx|sx|dx|ddx|cs|c\/s)\.?\s*[([]?\s*[x×]?\s*(\d{1,2})\s*[)\]]?$/i)||s.match(/^(.+?)[\s([]+[x×]\s?(\d{1,2})[)\]]?$/i);if(m&&+m[2]>1)return{n:+m[2],s:m[1].trim(),sure:1};
+ m=s.match(/^(.+?)\s*[([](\d{1,2})[)\]]$/);if(m&&+m[2]>1)return{n:+m[2],s:m[1]};
+ m=s.match(/^(\d{1,2}|[a-z]+)\s+(.+)$/i);const n=m&&(+m[1]||NUMS.indexOf(m[1].toLowerCase())+2);return m&&n>1&&(+m[1]||NUMS.includes(m[1].toLowerCase()))?{n,s:m[2]}:null};
+const aspect=(s,loose)=>{const c=count(bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,''));if(c){const a=aspect(c.s,loose);if(a)return{...a,t:c.n+' '+many(a.t),many:1,prep:a.t=='diagnosis'?'for':a.prep};if(c.sure&&!full(c.s)&&!frag(c.s))return{t:c.n+' '+low(c.s),many:1,prep:'in',tail:''}}s=bare(s.replace(/\?+$/,'')).replace(/^(the|its|their) /i,'');const k0=s.toLowerCase().replace(/\.$/,'');if(SHORT[k0])s=SHORT[k0];if(!s)return null;const m=s.match(/^(.+?)( (?:in|during|with|by|between|among|on) .+)?$/i);
  for(const[h,tail]of[[s,''],[m[1],m[2]||'']]){const one=x=>{x=x.toLowerCase().trim();x=SHORT[x]||x;if(KIND.has(x))return[x,...KIND.get(x)];const r=x.match(new RegExp(`^(${MODS}) (.+)$`));if(r&&one(r[2]))return[x,...one(r[2]).slice(1)];if(loose&&!WH.test(x))for(let i=x.indexOf(' ');i>0&&wc(x.slice(0,i))<4;i=x.indexOf(' ',i+1)){const e=KIND.get(x.slice(i+1));if(e&&!/^(of|the|in|for|and|a|no|is|are|has)\b| (of|the|in|for|and|is|are|has)$/.test(x.slice(0,i)))return[x,...e]}return null};
   const a=one(h);if(a)return{t:/^[A-Z]{2,}|\d/.test(h)?h:a[0].length==h.length?low(h):a[0],many:a[1],prep:a[2],tail};
   const l=h.split(/\s*(?:,|\/|&|\band\b)\s*/i).filter(Boolean);if(l.length>1&&l.length<6){const b=l.map(one);if(b.every(Boolean))return{t:b.slice(0,-1).map(x=>x[0]).join(', ')+' and '+b.at(-1)[0],many:1,prep:b.at(-1)[2],tail}}}
@@ -32,16 +37,20 @@ const says=(q,t)=>{const Q=toks(q),T=toks(t),k=T.filter(w=>w.length>2&&!GENERIC.
 /* a line that asks something without saying about what */
 const frag=s=>WH.test(s)&&!ASK.test(s)&&!CMD.test(s)&&wc(s)<16;
 const full=s=>/\?\s*$/.test(s)||ASK.test(s)||CMD.test(s);
-const titleish=s=>!full(s)&&!frag(s)&&!aspect(s)&&wc(s)<8&&!/[.!]$/.test(s)&&!YES.test(s)&&!new RegExp(`^(${PART})\\b`,'i').test(s);
+const titleish=s=>!whole(s)&&!full(s)&&!frag(s)&&!aspect(s)&&wc(s)<8&&!/[.!]$/.test(s)&&!YES.test(s)&&!new RegExp(`^(${PART})\\b`,'i').test(s);
 const IT=/\b(it|this disease|the disease|this condition|the condition|this virus|this drug|this disorder|they|them)\b(?! take)/i;
 
+/* "Dosage of toltrazuril" says what it is about, so it needs no title */
+const whole=s=>{const m=bare(s.replace(/\?+$/,'')).match(/^(?:what(?:'s|’s| is| are) )?(?:the )?(.+?) (?:of|for) (.+)$/i),a=m&&aspect(m[1],true);return a&&!count(m[1])&&wc(m[2])<7&&!IT.test(m[2])?{a,t:m[2]}:null},
+ NAMED=/disease|syndrome|virus|(?:osis|itis|emia|oma|pathy|pox|rabies)\b|['’]s\b|[a-z] [A-Z]|^[A-Z]/;
 /* one line asked about its title */
 SHEET.ask=(s,t,path='')=>{s=clean(s).replace(/^(and|also|then) /i,'');const head=path||t,pre=()=>qm(`${head}: ${CMD.test(s)||ASK.test(s)||aspect(s)||frag(s)||/^(any|other|only|if|common|most) /i.test(s)?low(s):s}`).replace(/^(.*)$/,x=>CMD.test(s)?x.slice(0,-1):x);
+ if(!t&&!full(s)&&!frag(s)&&!aspect(s)&&whole(s)){const w=whole(s);return`What ${w.a.many?'are':'is'} the ${w.a.t} ${w.a.prep} ${w.t}?`}
  if(!t)return aspect(s)?(a=>`What ${a.many?'are':'is'} the ${a.t}${a.tail}?`)(aspect(s)):frag(s)||ASK.test(s)?qm(s):s;
- const be=plural(t)?'are':'is',body=s.replace(/[\s?.]+$/,'');
+ const be=plural(t)?'are':'is',body=s.replace(/[\s?.]+$/,''),own=whole(s);if(own&&NAMED.test(own.t)&&!says(s,t))return full(s)?qm(s):`What ${own.a.many?'are':'is'} the ${own.a.t} ${own.a.prep} ${own.t}?`;
  /* what is the etiology, with nothing after it */
  const part=body.match(/^what(?:'s|’s| is| are) (?:the |its |their )?(.+)$/i),a=aspect(part?part[1]:s,true);
- if(a&&!says(a.t,t)&&!path)return a.t=='transmission'?`How ${be} ${t} transmitted${a.tail}?`:`What ${a.many?'are':'is'} the ${a.t} ${a.prep} ${t}${a.tail}?`;
+ if(a&&!says(a.t,t)&&!path){const verb={transmission:'transmitted',prevention:'prevented',control:'controlled',diagnosis:'diagnosed'}[a.t];return verb?`How ${be} ${t} ${verb}${a.tail}?`:`What ${a.many?'are':'is'} the ${a.t} ${a.prep} ${t}${a.tail}?`}
  if(YES.test(body))return`${cap(be)} ${t} ${low(body)}?`;
  if(says(s,t))return full(s)||frag(s)?(CMD.test(s)?s:qm(s)):pre();
  if(path)return pre();
@@ -78,27 +87,33 @@ const tree=L=>{const root={c:[]},st=[];for(const n of L){while(st.length){const 
   (st.at(-1)||root).c.push(n);st.push(n)}return root.c};
 /* lines pasted with no indents: a short title, then the lines that belong to it */
 const regroup=(l,gaps)=>{const o=[];let cur=null;l.forEach((n,i)=>{const x=l[i+1];if(n.c.length){cur=null;o.push(n);return}
+  /* a line that names its own subject stands by itself, with any plain statements after it as the answer */
+  if(whole(n.s)&&!full(n.s)){o.push(n);if(x&&!x.c.length&&!titleish(x.s)&&!full(x.s)&&!frag(x.s)&&!aspect(x.s)&&!whole(x.s)&&!YES.test(x.s))cur=n;return}
   if(titleish(n.s)&&x&&!x.c.length&&!titleish(x.s)&&!(gaps&&x.gap)){cur=n;o.push(n);return}
   if(titleish(n.s)&&x&&x.c.length){cur=null;o.push(n);return}
   if(gaps&&n.gap&&full(n.s))cur=null;
   if(cur)cur.c.push(n);else o.push(n)});return o};
+/* does a line make sense on its own, as a question? "RX2", "Etiology" and a bare title don't */
+SHEET.clear=q=>{q=clean(String(q));if(/_{3,}/.test(q))return true;const m=q.match(/^what(?:'s|’s| is| are) (.+?)\?*$/i);return full(q)&&wc(q)>2&&!aspect(q)&&!(m&&aspect(m[1]))};
+SHEET.aspect=aspect;
 SHEET.read=text=>{const L=parse(text),g=L.filter(n=>n.gap).length,gaps=g>1&&g<L.length*.6,out=[];let roots=tree(L);roots=regroup(roots,gaps);
  const add=(q,a,t)=>out.push({q:q.slice(0,600),a:(a||'').slice(0,1500),g:t?cap(bare(t).replace(/^the /,'')).slice(0,90):''});
  const facts=n=>n.c.flatMap(x=>[x.s+(x.a?' '+x.a:''),...facts(x)]);
- const prompt=(n,up)=>!!(n.a||full(n.s)||frag(n.s)||aspect(n.s,up)||aspect((n.s.match(/^([^:?]{2,60}):\s+\S/)||[,''])[1],up)||YES.test(n.s));
+ const prompt=(n,up)=>!!(n.a||full(n.s)||frag(n.s)||whole(n.s)||aspect(n.s,up)||aspect((n.s.match(/^([^:?]{2,60}):\s+\S/)||[,''])[1],up)||YES.test(n.s));
  const walk=(n,t,path)=>{const s=n.s,colon=s.match(/^([^:?]{2,60}):\s+(.+)$/),key=colon&&aspect(colon[1],!!t);
   /* Etiology: herpesvirus */
   if(key&&t){const v=colon[2];if(full(v)||frag(v))add(SHEET.ask(v,t,`${t}, ${key.t}`),n.a,t);else add(SHEET.ask(colon[1],t,path),[v,...facts(n)].join('; '),t);return}
   if(colon&&!t&&!n.c.length&&titleish(colon[1])&&(full(colon[2])||frag(colon[2])||aspect(colon[2]))){add(SHEET.ask(colon[2],bare(colon[1])),n.a,colon[1]);return}
-  const isQ=full(s)||frag(s),asp=!isQ&&aspect(s,!!t);
+  const isQ=full(s)||frag(s),own=!isQ&&!aspect(s)&&whole(s),asp=!isQ&&(aspect(s,!!t)||own&&own.a);
   if(!n.c.length){if(isQ||asp||YES.test(s))add(SHEET.ask(s,t,path),n.a,t);
+   else if(!t&&whole(s))add(SHEET.ask(s,''),n.a,whole(s).t);
    else if(!t)add(n.a?s:wc(s)<8&&!/[.!]$/.test(s)?`What is ${low(bare(s))==bare(s)?bare(s):bare(s)}?`.replace(/^What is (.+)\?$/,(x,y)=>plural(y)?`What are ${y}?`:x):s,n.a,'');
    else add(SHEET.ask(s,t,path),n.a,t);return}
   const hot=n.c.filter(x=>x.c.length||prompt(x,true)),cold=n.c.filter(x=>!hot.includes(x));
   if(isQ||asp){
    /* lines under a question: statements are its answer, more questions are follow-ups */
-   const m=s.match(/^what(?:'s|’s| is| are) (?:an? )?([^?]+)\??$/i),sub=!t&&m&&!aspect(m[1],true)?bare(m[1]):'',q=SHEET.ask(s,t,path),top=t||sub;
-   add(q,[n.a,...cold.map(x=>x.s)].filter(Boolean).join('; '),top||(hot.length?bare(s):''));
+   const m=s.match(/^what(?:'s|’s| is| are) (?:an? )?([^?]+)\??$/i),sub=!t&&m&&!aspect(m[1],true)?bare(m[1]):'',q=SHEET.ask(s,t,path),top=t||sub||(own?own.t:'');
+   add(q,[n.a,...cold.map(x=>x.s.replace(/[.;]$/,''))].filter(Boolean).join('; '),top||(hot.length?bare(s):''));
    for(const x of hot){if(top)walk(x,top,asp?`${top}, ${asp.t}`:'');else{const k=out.length;walk(x,'','');if(out[k]){out[k].g=bare(s);if(IT.test(x.s)||frag(x.s)||aspect(x.s))out[k].q=`${bare(s)}${/\?$/.test(s)?'':'?'} ${out[k].q}`}}}return}
   /* a title: never a question by itself. Plain statements under it become one question with them as the answer */
   const T=LABEL.test(s)?'':bare(s),name=T&&t&&/(form|type|stage|phase)$/i.test(T)&&!says(T,t)?`the ${low(T)} of ${t}`:T,g0=out.length;
