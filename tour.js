@@ -23,7 +23,7 @@ const TOURS={
  {n:1,go:'hub',at:'#cn',t:'Add a class',d:'Then open it and upload your lectures. The first time you open a lecture, I can show you around that too.'}],
  lecture:[
  {n:1,at:'.step .up',t:'Your lecture file',d:'Upload a PDF, PowerPoint or Word file, or swap in a new one. To keep writing you did in OneNote, bring the page in as a PDF.'},
- {n:1,at:'#hub a[href$="/see"]',t:'Read it and write questions',d:'Opens the lecture beside your questions. Tap “Draw on lecture” there to write or highlight on it.'},
+ {n:8,at:'#hub a[href$="/see"]',t:'Read it, zoom in, write on it',d:'Opens the lecture beside your questions. Pinch the slides or tap + to zoom just the lecture. Tap “Draw on lecture” to write on it.'},
  {n:6,at:'#qq',t:'Write less, get full questions',d:'Write “Clinical signs of” once under a disease, then list its forms. Each one becomes a full question.'},
  {n:4,at:'#focus',t:'Pick what to focus on',d:'Type or tap something like clinical signs. New questions, flashcards and tests will be about that.'},
  {n:5,at:'[data-do=ans]',t:'Get answers and questions',d:'Real answers from your lecture, with the page they came from. Any I can’t find move to the top, where you can type them or have me research online.'},

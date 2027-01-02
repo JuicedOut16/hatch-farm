@@ -52,9 +52,22 @@ async function read(file,tell){
 LF.text=r=>r?r.pages.map((t,i)=>(r.unit?`[${r.unit} ${i+1}]\n`:'')+t).join('\n\n'):'';
 LF.words=r=>r?r.pages.join('').replace(/\s/g,'').length:0;
 /* show the lecture in el, drawing PDF pages only as they come into view */
+/* ---------- zoom: the lecture only, never the whole screen ---------- */
+LF.zoom=1;
+/* at is the spot on the screen to keep still, such as the middle of two fingers */
+LF.setZoom=(el,z,at)=>{z=Math.max(1,Math.min(4,z));if(z<1.04)z=1;const R=el.getBoundingClientRect(),x=at?.[0]??R.left+el.clientWidth/2,y=at?.[1]??R.top+Math.min(el.clientHeight,innerHeight-R.top)/2;
+ const k=[...el.children].find(c=>c.getBoundingClientRect().bottom>=y)||el.lastElementChild,a=k?.getBoundingClientRect(),fx=a?(x-a.left)/(a.width||1):0,fy=a?(y-a.top)/(a.height||1):0;
+ LF.zoom=z;el.style.setProperty('--z',z);if(k){const b=k.getBoundingClientRect();el.scrollLeft+=b.left+fx*b.width-x;el.scrollTop+=b.top+fy*b.height-y}
+ LF.onZoom?.(z);clearTimeout(el.zt);el.zt=setTimeout(()=>el.sharpen?.(),260)};
+LF.zoomable=el=>{el.style.setProperty('--z',LF.zoom);if(el.zoomOn)return;el.zoomOn=1;let g=null;const two=t=>[Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2]];
+ const start=e=>{if(e.touches.length==2&&!el.classList.contains('drawing')){const[d,c]=two(e.touches);g={d,c,z:LF.zoom}}else g=null};
+ el.addEventListener('touchstart',start,{passive:true});el.addEventListener('touchend',start,{passive:true});el.addEventListener('touchcancel',()=>g=null,{passive:true});
+ el.addEventListener('touchmove',e=>{if(e.touches.length<2)return;if(e.cancelable)e.preventDefault();if(!g)return;const[d,c]=two(e.touches);el.scrollLeft-=c[0]-g.c[0];el.scrollTop-=c[1]-g.c[1];g.c=c;LF.setZoom(el,g.z*d/(g.d||1),c)},{passive:false});
+ for(const n of['gesturestart','gesturechange'])el.addEventListener(n,e=>e.preventDefault());
+ el.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();LF.setZoom(el,LF.zoom*Math.exp(-e.deltaY/200),[e.clientX,e.clientY])},{passive:false})};
 let shown=null;
 LF.view=async(r,el,onInk)=>{
- el.textContent='';r.ink=await LF.ink(r.id);el.r=r;el.onInk=onInk;el.classList.toggle('drawing',!!LF.tool.on);
+ el.textContent='';LF.zoomable(el);el.sharpen=()=>el.querySelectorAll('.ink').forEach(k=>{if(r0(k))size(k,r)});r.ink=await LF.ink(r.id);el.r=r;el.onInk=onInk;el.classList.toggle('drawing',!!LF.tool.on);
  const page=(p,inner)=>{const w=document.createElement('div');w.className='pg';const k=document.createElement('canvas');k.className='ink';k.dataset.p=p;w.append(inner,k);el.append(w);pen(k,el,r,p);return k};
  if(r.kind=='img'){const i=new Image;i.alt=r.name;i.src=URL.createObjectURL(LF.file(r));const k=page(1,i);i.onload=()=>{URL.revokeObjectURL(i.src);size(k,r)};return}
  if(r.kind!='pdf'){r.pages.forEach((t,i)=>{const s=document.createElement('div');s.className='slide';if(r.unit){const b=document.createElement('b');b.textContent=r.unit+' '+(i+1);s.append(b)}const p=document.createElement('p');p.textContent=t;s.append(p);el.append(s)});return}
@@ -67,8 +80,10 @@ LF.view=async(r,el,onInk)=>{
   if(c.classList.contains('ink')){if(c.near){c.done=1;size(c,r)}else if(c.done){c.done=0;c.width=c.height=1}return}
   if(!c.near){c.task?.cancel();if(c.done){c.done=0;c.width=c.height=1;if(![...c.parentNode?.children||[]].some(y=>y.done))try{c.g.cleanup()}catch{}}return}
   if(!c.done)line=line.then(()=>c.near&&!c.done&&el.isConnected&&strip(c)).catch(()=>{})}),{root:el,rootMargin:'700px'});
- const strip=async c=>{c.done=1;const g=c.g,b=g.getViewport({scale:1}),W=Math.round(Math.min(1600,el.clientWidth*Math.min(2,devicePixelRatio))),k=W/b.width;c.width=W;c.height=Math.round(c.h*k);
-  try{c.task=g.render({canvasContext:c.getContext('2d'),viewport:g.getViewport({scale:k,offsetY:-c.y*k})});await wait4(c.task.promise,9e4,'slow')}
+ const wide=()=>Math.round(Math.min(1600*Math.min(1.5,LF.zoom),el.clientWidth*LF.zoom*Math.min(2,devicePixelRatio))),ink=el.sharpen;
+ el.sharpen=()=>{ink();for(const c of el.querySelectorAll('.strips canvas'))if(c.near&&c.done&&Math.abs((c.want||0)-wide())>wide()*.08)line=line.then(()=>c.near&&c.done&&el.isConnected&&Math.abs(c.want-wide())>wide()*.08&&strip(c)).catch(()=>{})};
+ const strip=async c=>{c.done=1;const g=c.g,b=g.getViewport({scale:1}),W=wide(),k=W/b.width,t=c.width>1?document.createElement('canvas'):c;/* already showing: draw the sharper one aside, then swap, so it never flashes white */t.width=W;t.height=Math.round(c.h*k);c.want=W;
+  try{c.task=g.render({canvasContext:t.getContext('2d'),viewport:g.getViewport({scale:k,offsetY:-c.y*k})});await wait4(c.task.promise,9e4,'slow');if(t!=c){if(c.done){c.width=t.width;c.height=t.height;c.getContext('2d').drawImage(t,0,0)}t.width=t.height=0}}
   catch(e){if(e?.name=='RenderingCancelledException'){c.done=0;c.width=c.height=1;return}const m=document.createElement('p');m.className='warn';m.textContent=e?.message=='big'?'This page is one picture that’s too big for this device to draw. In OneNote, use Print instead of Create PDF, or split the page in two.':'This part of the page couldn’t be drawn.';c.replaceWith(m)}finally{c.task=null}};
  for(let i=1;i<=d.numPages&&el.isConnected;i++){const g=await d.getPage(i),f=g.getViewport({scale:1}),n=Math.max(1,Math.ceil(f.height/f.width/1.6)),w=document.createElement('div'),h=f.height/n;w.className='strips';
   for(let y=0;y<n;y++){const c=document.createElement('canvas');c.g=g;c.y=y*h;c.h=h;c.setAttribute('role','img');c.setAttribute('aria-label','Page '+i+(n>1?', part '+(y+1):''));c.style.aspectRatio=f.width+'/'+h;c.width=c.height=1;w.append(c)}
@@ -92,9 +107,9 @@ function pen(k,el,r,p){
  const at=e=>{const b=k.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.width].map(v=>Math.round(v*1e4)/1e4)};
  const rub=([x,y])=>{const l=r.ink[p]||[],n=l.filter(t=>{for(let i=0;i<t.p.length;i+=2){const j=Math.min(i+2,t.p.length-2),dx=t.p[j]-t.p[i],dy=t.p[j+1]-t.p[i+1],q=Math.max(0,Math.min(1,((x-t.p[i])*dx+(y-t.p[i+1])*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(t.p[i]+dx*q-x,t.p[i+1]+dy*q-y)<.012+t.w/2)return false}return true});if(n.length!=l.length){r.ink[p]=n;paintInk(k,n)}};
  k.addEventListener('pointerdown',e=>{if(!LF.tool.on)return;e.preventDefault();k.setPointerCapture(e.pointerId);if(e.pointerType=='pen')penSeen=true;
-  if(e.pointerType=='touch'){fingers.set(e.pointerId,e.clientY);/* with a Pencil, or with two fingers, touch scrolls */if(penSeen||fingers.size>1){if(who!=null&&fingers.has(who)){s=null;who=null;if(before){r.ink[p]=before}paintInk(k,r.ink[p])}return}}
+  if(e.pointerType=='touch'){fingers.set(e.pointerId,[e.clientX,e.clientY]);/* with a Pencil, or with two fingers, touch scrolls */if(penSeen||fingers.size>1){if(who!=null&&fingers.has(who)){s=null;who=null;if(before){r.ink[p]=before}paintInk(k,r.ink[p])}return}}
   if(who!=null)return;who=e.pointerId;before=r.ink[p]||[];const t=LF.tool;if(t.k=='rub')return rub(at(e));s={c:t.k=='hi'?t.c=='#2b2230'?'#ffd400':t.c:t.c,w:t.k=='hi'?.026:.0038,p:at(e)};if(t.k=='hi')s.h=1;paintInk(k,r.ink[p],s)});
- k.addEventListener('pointermove',e=>{if(!LF.tool.on)return;if(fingers.has(e.pointerId)){const y=fingers.get(e.pointerId);fingers.set(e.pointerId,e.clientY);if(who!=e.pointerId){el.scrollTop-=(e.clientY-y)/(penSeen?1:fingers.size);return}}
+ k.addEventListener('pointermove',e=>{if(!LF.tool.on)return;if(fingers.has(e.pointerId)){const[x,y]=fingers.get(e.pointerId),q=penSeen?1:fingers.size;fingers.set(e.pointerId,[e.clientX,e.clientY]);if(who!=e.pointerId){el.scrollLeft-=(e.clientX-x)/q;el.scrollTop-=(e.clientY-y)/q;return}}
   if(who!=e.pointerId)return;for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const a=at(q);if(!s)rub(a);else if(Math.hypot(a[0]-s.p[s.p.length-2],a[1]-s.p[s.p.length-1])>.0012)s.p.push(...a)}if(s)paintInk(k,r.ink[p],s)});
  const end=e=>{fingers.delete(e.pointerId);if(who!=e.pointerId)return;who=null;if(s){r.ink[p]=[...(r.ink[p]||[]),s];s=null}if(r.ink[p]!=before){undo.push([r,p,before]);if(undo.length>50)undo.shift();kept(el,r)}};
  k.addEventListener('pointerup',end);k.addEventListener('pointercancel',end)}

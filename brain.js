@@ -11,11 +11,31 @@ const words=t=>t.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)||[],terms=t=
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s,tidy=s=>s.replace(/\s+/g,' ').replace(/^[\s•*●○▪–—·-]+/,'').trim();
 const BUL=/^\s*(?:[•*●○▪·]|[-–—]\s|\d{1,2}[.)]\s|[a-z][.)]\s)/;
 /* text to units: one sentence or bullet each, knowing its page and the heading above it. PDFs break lines mid-sentence, so join those */
+/* the lecture's own details (its name, number, date, teacher, course) are not something to study */
+const MON='(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?',DATE=new RegExp(`(?:\\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\\.?,?\\s+)?(?:\\b${MON}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MON}(?:,?\\s+\\d{4})?\\b|\\b${MON},?\\s+\\d{4}\\b|\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:fall|spring|summer|winter|autumn)(?: semester| term| quarter)?,?\\s+\\d{4}\\b)|\\b\\d{1,2}:\\d{2}\\s*(?:[ap]\\.?m\\.?)?`,'gi'),
+ NUMBERED=/^\s*(?:lecture|lec|week|module|unit|chapter|class|session|part)\s*(?:#|no\.?)?\s*\d{1,3}[a-z]?\b\s*[:.,|–—-]*\s*/i,
+ ABOUT=/^\s*(?:lecture|lecture (?:name|title|date|number|topic)|title|date|date (?:created|modified)|course(?: (?:name|number|code|title))?|class|instructors?|professors?|lecturers?|teachers?|author|authors|presenters?|speakers?|presented by|prepared by|created(?: by| on)?|written by|taught by|given by|updated|last updated|revised|semester|term|room|time|due|due date|e-?mail|contact|phone|office(?: hours)?|exam date|next (?:class|lecture)|file ?name|topic)\s*:\s*/i,
+ PERSON=/\b(?:dr|prof|professor|instructor)\.?\s+[A-Z][\w.’'-]*(?:\s+[A-Z][\w.’'-]*){0,3}|\b[A-Z][\w.’'-]+(?:\s+[A-Z][\w.’'-]*){0,3},?\s+(?:B?\.?D\.?V\.?M|V\.?M\.?D|Ph\.?D|BVSc|BVMS|MRCVS|DACV\w*|DABVP|DACZM|MPH)\b\.?(?:,?\s*(?:DVM|VMD|PhD|MS|MSc|MPH|BVSc|MRCVS|DACV\w*|DABVP|DACZM|Diplomate\b.*))*/g,
+ HOUSE=/@\w+\.|https?:|www\.|©|copyright|all rights reserved|office hours|^(?:page|slide)\s*\d+(?:\s*(?:of|\/)\s*\d+)?$|^(?:the )?(?:university|college|school|department) of\b|\b(?:university|college of veterinary medicine|school of veterinary medicine)$|^(?:required |assigned |suggested )?readings?\b|^(?:learning |lecture |course )?(?:objectives|outline|agenda)$|^(?:any )?questions\??$|^thank you/i;
+/* what is left of a line once those details are gone. '' means it was nothing else */
+const study=(t,top)=>{if(words(t).length<16&&HOUSE.test(t))return'';const a=t.match(ABOUT);let x=t.replace(NUMBERED,'');if(a){const k=a[0].toLowerCase();x=t.slice(a[0].length);if(!/^\s*(lecture|title|topic|lecture (title|name|topic))\s*:/.test(k))return''}
+ const y=x.replace(DATE,' ').replace(PERSON,' ').replace(/\b(?:by|on|presented|lecture|course|class|and|with)\b/gi,' ');if(!/\p{L}{2,}/u.test(y)&&(y.trim()!=x.trim()||x!=t||!x.trim()))return'';
+ if(top&&/^[A-Z]{2,5}[ -]?\d{3,4}[A-Z]?\s*(?:$|[:|–—-])/.test(x)){x=x.replace(/^[A-Z]{2,5}[ -]?\d{3,4}[A-Z]?\s*[:|–—-]*\s*/,'');if(!x)return''}
+ return top&&x.length<120?x.replace(DATE,' ').replace(PERSON,' ').replace(/\s+/g,' ').replace(/^[\s:|,–—-]+|[\s:|,–—-]+$/g,''):x};
+const THE='(?:this|the|your|my|our|that|today’s|today\'s)',IT0='(?:lecture|presentation|slide ?shows?|slide ?decks?|slides?|powerpoint|course|handout|document|file|notes?|study sheet|module|pdf)s?';
+const ADMINQ=[new RegExp(`\\b(?:name|title|date|day|number|topic|subject|author|presenter|instructor|professor|lecturer|speaker|length|purpose|focus|semester|year)s?\\b[^?]{0,20}\\b(?:of|for|in|on)\\b[^?]{0,14}\\b${IT0}\\b`,'i'),
+ new RegExp(`\\b(?:lecture|course|presentation|slide|document|file)(?:['’]s)? (?:name|title|date|number|topic|code|author)\\b`,'i'),
+ /\bwho (?:gave|gives|presented|presents|taught|teaches|wrote|made|created|prepared|delivered)\b[^?]*\b(?:lecture|presentation|slides?|course|class|notes|handout)\b|\bwho (?:is|was) the (?:instructor|professor|lecturer|speaker|presenter|author|teacher)\b/i,
+ new RegExp(`\\b(?:when|where|what (?:date|day|year|month|semester|time)|on what (?:date|day))\\b[^?]{0,12}\\b${THE} ${IT0}\\b`,'i'),
+ new RegExp(`\\b(?:what|which) (?:is|was|are|were) ${THE} ${IT0}(?:\\?|$| (?:about|called|named|titled|on|dated|given|created))`,'i'),
+ new RegExp(`\\bwhat (?:do|does|did) ${THE} ${IT0} (?:cover|discuss|focus|talk)`,'i'),new RegExp(`\\b(?:what|which) (?:lecture|course|slide|page|week|module|presentation)\\b`,'i'),/\bon (?:the )?(?:title |first |last )?(?:slide|page)(?: \d+)?\??$/i,/^what (?:do|does) the [\w-]+(?:al|ar|ic|ous) do\?$/i,
+ /^what (?:is|was) the (?:date|title|course|instructor|semester|lecture|author)\??$|\boffice hours\b|\blearning objectives?\b|\bsyllabus\b|\bexam date\b/i];
+BRAIN.admin=(q,a='',name='')=>{q=String(q||'');a=String(a||'').trim();const n=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');return ADMINQ.some(r=>r.test(q))||!!a&&words(a).length<9&&!study(a)&&!/^\d{1,2}:\d{2}/.test(a)||!!name&&!!a&&(n(a)==n(name)||n(a)==n(name.replace(NUMBERED,'')))&&/\b(?:name|title|topic|called|lecture)\b/i.test(q)};
 BRAIN.units=(pages,unit)=>{const U=[];pages.forEach((raw,pi)=>{const lines=[];let dot=false;
  for(const l0 of String(raw||'').split(/\n+/)){const l=l0.replace(/\s+/g,' ').trim();if(!l)continue;/* some PDFs put the bullet on a line of its own */if(/^[•*●○▪·–-]$/.test(l)){dot=true;continue}const b=dot||BUL.test(l0),p=lines.at(-1);dot=false;
   if(p&&!b&&!/[.!?:;]$/.test(p.t)&&(/^[a-z(]/.test(l)||/[,–-]$/.test(p.t)||/\b(of|the|and|or|a|an|to|in|with|by|for|from|on|at|is|are|that|which|as)$/i.test(p.t))&&(unit!='Slide'||/^[a-z(]/.test(l)&&p.t.length>50)){p.t=/[a-z]-$/.test(p.t)&&/^[a-z]/.test(l)?p.t.slice(0,-1)+l:p.t+' '+l}else lines.push({t:l,b})}
  /* slides rarely mark bullets, so past the title a short line is a point, not a heading, unless it ends in a colon or a paragraph follows */
- let h='';for(const[li,x]of lines.entries()){const nx=lines[li+1];const t=tidy(x.t.replace(/^\d{1,2}[.)]\s+/,'')),n=words(t).length;if(!n||JUNK.test(t))continue;
+ let h='';for(const[li,x]of lines.entries()){const nx=lines[li+1];const t=tidy(study(x.t.replace(/^\d{1,2}[.)]\s+/,''),!pi&&li<6)),n=words(t).length;if(!n||JUNK.test(t))continue;
   const head=!x.b&&(!li||/:$/.test(t)||!unit&&nx&&!nx.b&&words(nx.t).length>9)&&n<=9&&!/[.!;]$/.test(t)&&!/\b(is|are|was|were|has|have|can)\b/i.test(t)&&!/:\s*\S/.test(t);
   if(head){h=t.replace(/[:?]$/,'');U.push({t,p:unit?unit+' '+(pi+1):'',pi,h:'',head:true});continue}
   /* full stops end a sentence unless they follow an initial or a short form */
@@ -116,7 +136,7 @@ BRAIN.write=(I,n,skip=[])=>{MID=I.mid;const K=keys(I),out=[],have=new Set(skip.m
    if((m=t.match(/(?<![\p{L}\d.:/-])\d[\d,.]*\d?(?![:/]\d)(?:\s?(?:to|-|–)\s?\d[\d,.]*\d?)?(?:\s?(?:%|percent|million|billion|thousand|°[CF]?|mmHg|mg|kg|mL|ml|cm|mm|bpm|L|g)(?!\p{L}))?/u))&&!/^(19|20)\d\d$/.test(m[0])&&!/(virus|type|stage|grade|group|phase|class|slide|figure|covid)[ -]$/i.test(t.slice(0,m.index)))add('num',2.6,'Fill in the blank: '+t.replace(m[0],'_____')+'.',m[0].trim(),'num');
    const c=words(t).filter((w,i)=>K[w.toLowerCase()]&&t.split(w).length==2).sort((a,b)=>K[b.toLowerCase()].n-K[a.toLowerCase()].n)[0];
    if(c)add('gap',2,'Fill in the blank: '+t.replace(c,'_____')+'.',c,'gap')}}
- for(let i=out.length;i--;){const t=BRAIN.taste(out[i].q);if(t<=-9)out.splice(i,1);else out[i].v+=t}
+ for(let i=out.length;i--;){const t=BRAIN.admin(out[i].q,out[i].a)?-9:BRAIN.taste(out[i].q);if(t<=-9)out.splice(i,1);else out[i].v+=t}
  const seen=new Set,used=new Set,per={},res=[];out.sort((a,b)=>b.v-a.v);
  for(let round=1;round<9&&res.length<n;round++)for(const x of out){if(res.length>=n)break;const sig=terms(x.q).sort().join();if(used.has(x)||seen.has(x.s)||have.has(sig)||(per[x.pi]||0)>=round||x.kind=='gap'&&res.filter(y=>y.kind=='gap').length>=Math.max(2,Math.ceil(n*.5*(1+round/8))))continue;used.add(x);seen.add(x.s);have.add(sig);per[x.pi]=(per[x.pi]||0)+1;res.push(x)}
  const pool=g=>out.filter(y=>y.g==g).map(y=>y.a),kw=Object.values(K).map(k=>cap(k.w));
@@ -166,7 +186,7 @@ BRAIN.cards=(I,n,skip=[],name='',focus='')=>{MID=I.mid;const want=BRAIN.about(fo
  /* the clearest first and spread over the pages, then back in lecture order */
  const wrong=x=>{const l=out.filter(y=>y!=x&&!!y.rev==!!x.rev&&y.q.split(' ').slice(0,3).join()==x.q.split(' ').slice(0,3).join()).map(y=>y.a),w=like(x.a,l);return w.length==3?w:null};
  const ok=x=>(!x.rev||tops.size>1)&&(!want||want(x.q+' '+x.tag,x.g+' '+x.s));
- for(let i=out.length;i--;){const t=BRAIN.taste(out[i].q,!!want);if(t<=-9)out.splice(i,1);else out[i].v+=t}
+ for(let i=out.length;i--;){const t=BRAIN.admin(out[i].q,out[i].a,name)?-9:BRAIN.taste(out[i].q,!!want);if(t<=-9)out.splice(i,1);else out[i].v+=t}
  const res=[],per={},seen=new Set;out.sort((a,b)=>b.v-a.v);for(let r=2;r<14&&res.length<n;r+=2)for(const x of out){if(res.length>=n)break;const k=sigs(x.q);if(!ok(x)||have.has(k)||seen.has(x.i)||(per[x.pi]||0)>=r)continue;have.add(k);seen.add(x.i);per[x.pi]=(per[x.pi]||0)+1;res.push(x)}
  for(const x of res){const w=wrong(x);if(w)x.w=w}
  return res.sort((a,b)=>!!a.rev-!!b.rev||a.i-b.i)};
