@@ -25,10 +25,18 @@ const UIS={pink:'#e0447f',red:'#cf2f2b',blue:'#2f6fd6',green:'#2f8a4c',black:'#1
 let blank=!Object.keys(S.docs).length&&!Object.keys(S.dirty).length,settled=!blank,noP=false;try{noP=!localStorage.getItem(KEY+'p')}catch{}
 const adopt=(s,p)=>{try{s=JSON.parse(s||'null');if(!s?.docs||!Object.keys(s.docs).length)return false;S.docs={...s.docs,...S.docs};S.dirty={...s.dirty,...S.dirty};if(p)pref=Object.assign(pref,JSON.parse(p));blank=false;return true}catch{return false}};
 const spare=(()=>{let d;const open=()=>d??=new Promise((y,n)=>{const q=indexedDB.open('hatchfarm-save',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>y(q.result);q.onerror=()=>n(q.error)});
- return{put:v=>open().then(b=>{b.transaction('s','readwrite').objectStore('s').put(v,'save')}).catch(()=>{}),get:()=>Promise.race([open().then(b=>new Promise(y=>{const q=b.transaction('s').objectStore('s').get('save');q.onsuccess=()=>y(q.result);q.onerror=()=>y()})).catch(()=>{}),new Promise(y=>setTimeout(y,2500))])}})();
-const keep=()=>{if(!settled)return;try{if(blank)adopt(localStorage.getItem(KEY),localStorage.getItem(KEY+'p'));if(blank&&!Object.keys(S.docs).length&&!Object.keys(S.dirty).length){const b=JSON.stringify(pref);spare.put({p:b});return void localStorage.setItem(KEY+'p',b)}blank=false;const a=JSON.stringify(S),b=JSON.stringify(pref);spare.put({s:a,p:b});localStorage.setItem(KEY,a);localStorage.setItem(KEY+'p',b)}catch{}};
+ return{put:v=>open().then(b=>new Promise(y=>{const t=b.transaction('s','readwrite');t.objectStore('s').put(v,'save');t.oncomplete=()=>y(true);t.onerror=t.onabort=()=>y(false)})).catch(()=>false),get:(ms=2500)=>Promise.race([open().then(b=>new Promise(y=>{const q=b.transaction('s').objectStore('s').get('save');q.onsuccess=()=>y(q.result);q.onerror=()=>y()})).catch(()=>{}),new Promise(y=>setTimeout(y,ms))])}})();
+/* The first copy's storage is small (a few MB). When a farm with many lectures outgrows it, the IndexedDB copy, which has far more
+   room, becomes the real save: the small one is only removed once that is safely written, and a flag says to wait for it at the start. */
+let big=false,full=false;try{big=!!localStorage.getItem(KEY+'x')}catch{}
+const warnFull=()=>{if(!full){full=true;say('This device is out of space, so new changes aren’t saving. Back up your farm, then delete lectures you don’t need.')}};
+const roomy={t:0,save(){clearTimeout(roomy.t);roomy.t=0;const v={s:JSON.stringify(S),p:JSON.stringify(pref)};return spare.put(v).then(ok=>{if(!ok)return warnFull();full=false;try{if(v.s.length<1.5e6){localStorage.setItem(KEY,v.s);localStorage.removeItem(KEY+'x');big=false}else if(!big||localStorage.getItem(KEY)){localStorage.removeItem(KEY);localStorage.setItem(KEY+'x','1');big=true}}catch{}})},soon(){roomy.t||=setTimeout(roomy.save,250)}};
+for(const e of['pagehide','visibilitychange'])addEventListener(e,()=>{if(roomy.t&&(e=='pagehide'||document.hidden))roomy.save()});
+const keep=()=>{if(!settled)return;let a,b;try{if(blank&&!big)adopt(localStorage.getItem(KEY),localStorage.getItem(KEY+'p'));b=JSON.stringify(pref);if(blank&&!Object.keys(S.docs).length&&!Object.keys(S.dirty).length){if(!big)spare.put({p:b});return void localStorage.setItem(KEY+'p',b)}blank=false;
+  if(big){roomy.soon();return void localStorage.setItem(KEY+'p',b)}
+  a=JSON.stringify(S);spare.put({s:a,p:b});localStorage.setItem(KEY,a);localStorage.setItem(KEY+'p',b)}catch{if(a)roomy.save()}};
 /* settings come back too, even before there is a first animal. Nothing is written until this has looked */
-const restore=async()=>{if(settled)return;const v=await spare.get();try{let a=null,b=null;try{a=localStorage.getItem(KEY);b=localStorage.getItem(KEY+'p')}catch{}
+const restore=async()=>{if(settled)return;const v=await spare.get(big?25000:2500);if(big&&!v?.s){say('Your farm didn’t load. Close the app fully and open it again.');return}try{let a=null,b=null;try{a=localStorage.getItem(KEY);b=localStorage.getItem(KEY+'p')}catch{}
  if(!adopt(a,b)&&!adopt(v?.s,v?.p)&&noP&&(b||v?.p))pref=Object.assign(pref,JSON.parse(b||v.p))}catch{}settled=true;keep();paintUI()};
 const put=(id,o)=>{if(o)S.docs[id]=o;else delete S.docs[id];S.dirty[id]=Date.now()+Math.random();keep();flush()};
 async function flush(){
@@ -40,7 +48,7 @@ async function flush(){
  busy=false}
 const go=()=>{if(!ready){ready=true;flush();draw();hello()}};
 /* the very first time: make a character before anything else (never over a timer, a break or an egg) */
-const hello=()=>{if(S.docs.me||pref.made||T()||S.docs.brk||pets().some(a=>!a.done)||!/^(#study)?$/.test(location.hash))return;look.first=1;location.hash='me'};
+const hello=()=>{if(!settled||S.docs.me||pref.made||T()||S.docs.brk||pets().some(a=>!a.done)||!/^(#study)?$/.test(location.hash))return;look.first=1;location.hash='me'};
 async function connect(){
  await restore();
  if(!window.claude?.use)return go();

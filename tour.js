@@ -20,7 +20,9 @@ const TOURS={
  {n:1,go:'animals',at:'nav a[href="#animals"]',t:'See all your animals',d:'Tap one to name it, or to move it to the farm, the house or the barn.'},
  {n:2,go:'animals',at:'nav a[href="#animals"]',t:'The animals have a new look',d:'Every one was made again: softer, rounder and cuter.'},
  {n:1,go:'hub',at:'nav a[href="#hub"]',t:'The Study hub is optional',d:'Your lectures, questions, flashcards and tests live here. The game works fine without it.'},
- {n:1,go:'hub',at:'#cn',t:'Add a class',d:'Then open it and upload your lectures. The first time you open a lecture, I can show you around that too.'}],
+ {n:1,go:'hub',at:'#cn',t:'Add a class',d:'Then open it and upload your lectures. The first time you open a lecture, I can show you around that too.'},
+ {n:11,go:'hub',at:'#cn',t:'Folders for each exam',d:'Inside a class, add an exam and put its lectures in it. Then study, flip cards and take tests on just that exam.'},
+ {n:12,go:'hub',at:'#todo',t:'Your to-do list',d:'Pick lectures and steps, like active learning on lectures 8 and 9. They tick themselves off as you finish, or you can tick them yourself.'}],
  lecture:[
  {n:1,at:'.step .up',t:'Your lecture file',d:'Upload a PDF, PowerPoint or Word file, or swap in a new one. To keep writing you did in OneNote, bring the page in as a PDF.'},
  {n:8,at:'#hub a[href$="/see"]',t:'Read it, zoom in, write on it',d:'Opens the lecture beside your questions. Pinch the slides or tap + to zoom just the lecture. Tap “Draw on lecture” to write on it.'},

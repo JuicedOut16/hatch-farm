@@ -2,7 +2,7 @@
    In: animals, items, look, classes, questions, notes, study record. Not in: lecture files and drawings (they stay on the device),
    and whatever is running now (timer, break, lock, rarity time), so restoring never gets around a lock. */
 {
-const LIVE=['timer','brk','lock','ses'],KINDS='a i u h me c n k g'.split(' '),NUM='min rm at x y made ans right'.split(' ');
+const LIVE=['timer','brk','lock','ses'],KINDS='a i u h me c e l n k g'.split(' '),NUM='min rm at x y made ans right'.split(' ');
 /* a file can come from anywhere, so only take what looks like a farm */
 const clean=d=>{const o={};for(const[id,v]of Object.entries(d)){
  if(!/^[A-Za-z0-9-]{1,60}$/.test(id)||LIVE.includes(id)||['__proto__','constructor','prototype'].includes(id))continue;
@@ -10,6 +10,8 @@ const clean=d=>{const o={};for(const[id,v]of Object.entries(d)){
  if(NUM.some(k=>v[k]!=null&&!Number.isFinite(v[k])))continue;
  if(v.t=='a'&&!HF.SP[v.sp]||v.t=='i'&&!HF.GD[v.k])continue;
  if(v.t=='n'){if(!/^[A-Za-z0-9-]+$/.test(v.c||''))continue;v.qs=(Array.isArray(v.qs)?v.qs:[]).filter(q=>q&&typeof q=='object'&&/^[\w-]{1,60}$/.test(q.id));if(v.link&&!/^https:\/\//.test(v.link))delete v.link;v.done=v.done&&typeof v.done=='object'?v.done:{}}
+ if((v.t=='l')!=(id=='todo'))continue;if(v.t=='l')v.items=(Array.isArray(v.items)?v.items:[]).filter(x=>x&&typeof x=='object'&&/^[\w-]{1,60}$/.test(x.id)).slice(0,300);
+ if(v.t=='e'&&!/^[A-Za-z0-9-]+$/.test(v.c||''))continue;
  if(id=='me')for(const k in v)if(LOOK[k]){const ok=x=>x in(LOOK[k].c||LOOK[k].o);if(LOOK[k].many?!Array.isArray(v[k])||!v[k].every(ok):!ok(v[k]))delete v[k]}
  o[id]=v}return o};
 const pl=(n,w)=>n+' '+w+(n==1?'':'s'),sum=d=>{const c=t=>Object.values(d).filter(x=>x.t==t).length;return pl(c('a'),'animal')+(c('n')?' and '+pl(c('n'),'lecture'):'')},when=t=>new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
